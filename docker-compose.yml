@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:17-alpine
+    container_name: marfil-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${DB_USER:-marfil}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-marfil}
+      POSTGRES_DB: ${DB_NAME:-marfil_cemento}
+    ports:
+      - "${DB_PORT_HOST:-5434}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build: ./backend
+    container_name: marfil-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PORT: 3001
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-marfil}
+      DB_PASSWORD: ${DB_PASSWORD:-marfil}
+      DB_NAME: ${DB_NAME:-marfil_cemento}
+      DB_SYNC: ${DB_SYNC:-true}
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+    ports:
+      - "3001:3001"
+
+  frontend:
+    build:
+      context: ./frontend
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:3001/api}
+    container_name: marfil-frontend
+    restart: unless-stopped
+    depends_on:
+      - backend
+    ports:
+      - "3000:3000"
+
+volumes:
+  pgdata:

@@ -22,9 +22,11 @@ marfil-cemento/
 ## Levantar todo con Docker
 
 ```bash
-cp .env.example .env
+cp .env.example .env   # completa JWT_SECRET y ADMIN_PASSWORD
 docker compose up -d --build
 ```
+
+Al arrancar por primera vez, el backend crea el usuario administrador con `ADMIN_EMAIL` / `ADMIN_PASSWORD` (solo si no hay usuarios).
 
 - Frontend: http://localhost:3000
 - API: http://localhost:3001/api/health
@@ -45,11 +47,28 @@ cd ../frontend
 npm run dev                       # http://localhost:3000
 ```
 
+## Inicio de sesión
+
+- `POST /api/auth/login` devuelve un token JWT y además lo guarda en la cookie HttpOnly `marfil_token`, que es la que usa el frontend.
+- Clientes como Postman envían el token en `Authorization: Bearer <token>`.
+- Todas las rutas exigen sesión, salvo `/api/health`, login y logout.
+- Roles: `admin` (gestiona usuarios) y `vendedor`. Ambos gestionan productos.
+- Cada usuario cambia su contraseña en **Mi cuenta** (frontend) o con `PATCH /api/auth/password`.
+- El login permite 5 intentos por minuto por IP.
+- La sesión dura `JWT_TTL` (8 h por defecto); al vencer hay que volver a ingresar.
+
 ## Endpoints
 
 | Método | Ruta                  | Descripción         |
 |--------|-----------------------|---------------------|
-| GET    | `/api/health`         | Estado del servicio |
+| GET    | `/api/health`         | Estado del servicio (público) |
+| POST   | `/api/auth/login`     | Iniciar sesión (público) |
+| POST   | `/api/auth/logout`    | Cerrar sesión (público) |
+| GET    | `/api/auth/perfil`    | Usuario con sesión iniciada |
+| PATCH  | `/api/auth/password`  | Cambiar la propia contraseña (`passwordActual`, `passwordNueva`) |
+| GET    | `/api/usuarios`       | Listar usuarios (admin) |
+| POST   | `/api/usuarios`       | Crear usuario (admin) |
+| PATCH  | `/api/usuarios/:id`   | Editar / desactivar usuario (admin) |
 | GET    | `/api/productos`      | Listar productos    |
 | GET    | `/api/productos/:id`  | Obtener producto    |
 | POST   | `/api/productos`      | Crear producto      |
@@ -61,8 +80,12 @@ npm run dev                       # http://localhost:3000
 Importa `postman/marfil-cemento.postman_collection.json` en Postman, o córrela con Postman CLI:
 
 ```bash
-postman collection run postman/marfil-cemento.postman_collection.json
+postman collection run postman/marfil-cemento.postman_collection.json --env-var "adminPassword=<ADMIN_PASSWORD de tu .env>"
 ```
+
+En la app de Postman, define `adminPassword` en un environment o en las variables de la colección. "Auth > Iniciar sesión" guarda el token y el resto de peticiones lo usan.
+
+Si corres la colección varias veces seguidas, el límite de 5 logins por minuto responde 429: espera un minuto.
 
 ## Notas
 

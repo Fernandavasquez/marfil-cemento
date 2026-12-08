@@ -10,11 +10,14 @@ import {
   Patch,
   Post,
 } from '@nestjs/common';
+import { Can } from '@nestjs/authorization';
 import { CreateProductoDto } from './dto/create-producto.dto.js';
 import { UpdateProductoDto } from './dto/update-producto.dto.js';
 import { ProductosService } from './productos.service.js';
 
+// Cualquier usuario con sesión iniciada puede gestionar productos.
 @Controller('productos')
+@Can.Anyone()
 export class ProductosController {
   constructor(private readonly productosService: ProductosService) {}
 

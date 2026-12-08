@@ -1,9 +1,14 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { AuthenticationModule, type Duration } from '@nestjs/authentication';
+import { AuthorizationModule } from '@nestjs/authorization';
+import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { AuthModule } from './auth/auth.module.js';
 import { ProductosModule } from './productos/productos.module.js';
+import { UsuariosModule } from './usuarios/usuarios.module.js';
 
 @Module({
   imports: [
@@ -22,6 +27,23 @@ import { ProductosModule } from './productos/productos.module.js';
         synchronize: config.get<string>('DB_SYNC', 'false') === 'true',
       }),
     }),
+    // Autenticación primero: su guard global identifica al usuario que luego
+    // revisa el guard de autorización. Toda ruta exige sesión salvo @Public().
+    AuthenticationModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService) => ({
+        accessToken: {
+          key: config.getOrThrow<string>('JWT_SECRET'),
+          ttl: config.get<Duration>('JWT_TTL', '8h'),
+        },
+        // Sin refresh tokens: al expirar el token se vuelve a iniciar sesión.
+        refreshToken: false,
+      }),
+    }),
+    AuthorizationModule.forRoot(),
+    ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
+    UsuariosModule,
+    AuthModule,
     ProductosModule,
   ],
   controllers: [AppController],

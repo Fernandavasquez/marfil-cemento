@@ -1,0 +1,110 @@
+import {
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+  OnApplicationBootstrap,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { InjectRepository } from '@nestjs/typeorm';
+import { PasswordHasher } from '@nestjs/authentication';
+import { QueryFailedError, Repository } from 'typeorm';
+import { CreateUsuarioDto } from './dto/create-usuario.dto.js';
+import { UpdateUsuarioDto } from './dto/update-usuario.dto.js';
+import { RolUsuario, Usuario } from './entities/usuario.entity.js';
+
+const PG_UNIQUE_VIOLATION = '23505';
+
+@Injectable()
+export class UsuariosService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(UsuariosService.name);
+
+  constructor(
+    @InjectRepository(Usuario)
+    private readonly usuariosRepo: Repository<Usuario>,
+    private readonly passwordHasher: PasswordHasher,
+    private readonly config: ConfigService,
+  ) {}
+
+  /** Crea el primer administrador desde ADMIN_EMAIL / ADMIN_PASSWORD si no hay usuarios. */
+  async onApplicationBootstrap() {
+    const email = this.config.get<string>('ADMIN_EMAIL');
+    const password = this.config.get<string>('ADMIN_PASSWORD');
+    if (!email || !password) return;
+    if ((await this.usuariosRepo.count()) > 0) return;
+
+    await this.create({
+      nombre: this.config.get<string>('ADMIN_NOMBRE', 'Administrador'),
+      email,
+      password,
+      rol: RolUsuario.ADMIN,
+    });
+    this.logger.log(`Usuario administrador inicial creado: ${email}`);
+  }
+
+  async create(dto: CreateUsuarioDto): Promise<Usuario> {
+    const { password, ...datos } = dto;
+    const usuario = this.usuariosRepo.create({
+      ...datos,
+      email: normalizarEmail(dto.email),
+      passwordHash: await this.passwordHasher.hash(password),
+    });
+    const guardado = await this.guardar(usuario);
+    return this.findOne(guardado.id);
+  }
+
+  findAll(): Promise<Usuario[]> {
+    return this.usuariosRepo.find({ order: { nombre: 'ASC' } });
+  }
+
+  findById(id: string): Promise<Usuario | null> {
+    return this.usuariosRepo.findOneBy({ id });
+  }
+
+  async findOne(id: string): Promise<Usuario> {
+    const usuario = await this.findById(id);
+    if (!usuario) throw new NotFoundException(`Usuario ${id} no encontrado`);
+    return usuario;
+  }
+
+  async update(id: string, dto: UpdateUsuarioDto): Promise<Usuario> {
+    const usuario = await this.findOne(id);
+    const { password, ...datos } = dto;
+    this.usuariosRepo.merge(usuario, datos);
+    if (dto.email) usuario.email = normalizarEmail(dto.email);
+    if (password) usuario.passwordHash = await this.passwordHasher.hash(password);
+    await this.guardar(usuario);
+    return this.findOne(id);
+  }
+
+  /** El usuario con su hash, solo para verificar credenciales. */
+  findCredenciales(email: string): Promise<Usuario | null> {
+    return this.usuariosRepo
+      .createQueryBuilder('u')
+      .addSelect('u.passwordHash')
+      .where('u.email = :email', { email: normalizarEmail(email) })
+      .getOne();
+  }
+
+  async actualizarHash(id: string, passwordHash: string): Promise<void> {
+    await this.usuariosRepo.update({ id }, { passwordHash });
+  }
+
+  private async guardar(usuario: Usuario): Promise<Usuario> {
+    try {
+      return await this.usuariosRepo.save(usuario);
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === PG_UNIQUE_VIOLATION
+      ) {
+        throw new ConflictException(`Ya existe un usuario con el correo ${usuario.email}`);
+      }
+      throw error;
+    }
+  }
+}
+
+function normalizarEmail(email: string): string {
+  return email.trim().toLowerCase();
+}

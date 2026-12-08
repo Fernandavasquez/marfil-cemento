@@ -8,6 +8,7 @@ async function bootstrap() {
   app.setGlobalPrefix('api');
   app.enableCors({
     origin: process.env.CORS_ORIGIN?.split(',') ?? 'http://localhost:3000',
+    credentials: true, // el frontend envía la cookie de sesión
   });
   app.useGlobalPipes(
     new ValidationPipe({

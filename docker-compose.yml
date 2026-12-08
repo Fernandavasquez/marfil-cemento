@@ -33,6 +33,12 @@ services:
       DB_NAME: ${DB_NAME:-marfil_cemento}
       DB_SYNC: ${DB_SYNC:-true}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      JWT_SECRET: ${JWT_SECRET:?Define JWT_SECRET en .env (ver .env.example)}
+      JWT_TTL: ${JWT_TTL:-8h}
+      COOKIE_SECURE: ${COOKIE_SECURE:-false}
+      ADMIN_NOMBRE: ${ADMIN_NOMBRE:-Administrador}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     ports:
       - "3001:3001"
 

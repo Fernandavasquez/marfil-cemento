@@ -23,7 +23,7 @@ const icono = (d: string) => (
 const OPCIONES: Opcion[] = [
   {
     href: "/",
-    texto: "Productos",
+    texto: "Materia prima",
     icono: icono("M21 8 12 3 3 8v8l9 5 9-5V8ZM3 8l9 5 9-5M12 13v8"),
   },
   {

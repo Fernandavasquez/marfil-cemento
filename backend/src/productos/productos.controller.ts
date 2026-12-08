@@ -13,30 +13,34 @@ import {
 import { Can } from '@nestjs/authorization';
 import { CreateProductoDto } from './dto/create-producto.dto.js';
 import { UpdateProductoDto } from './dto/update-producto.dto.js';
+import { ProductoPolicy } from './producto.policy.js';
 import { ProductosService } from './productos.service.js';
 
-// Cualquier usuario con sesión iniciada puede gestionar productos.
+// Materia prima. Todos con sesión la consultan; admin y secretaria la gestionan.
 @Controller('productos')
-@Can.Anyone()
 export class ProductosController {
   constructor(private readonly productosService: ProductosService) {}
 
   @Post()
+  @Can(ProductoPolicy, 'gestionar')
   create(@Body() dto: CreateProductoDto) {
     return this.productosService.create(dto);
   }
 
   @Get()
+  @Can.Anyone()
   findAll() {
     return this.productosService.findAll();
   }
 
   @Get(':id')
+  @Can.Anyone()
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.productosService.findOne(id);
   }
 
   @Patch(':id')
+  @Can(ProductoPolicy, 'gestionar')
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: UpdateProductoDto,
@@ -46,6 +50,7 @@ export class ProductosController {
 
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
+  @Can(ProductoPolicy, 'eliminar')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.productosService.remove(id);
   }

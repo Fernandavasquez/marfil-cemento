@@ -2,6 +2,7 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
@@ -11,16 +12,34 @@ import { Producto } from './entities/producto.entity.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
 const PG_FOREIGN_KEY_VIOLATION = '23503';
+const SECUENCIA_CODIGO = 'producto_codigo_seq';
+
+/** 1 → MP-0001. */
+export function formatearCodigo(numero: number): string {
+  return `MP-${String(numero).padStart(4, '0')}`;
+}
 
 @Injectable()
-export class ProductosService {
+export class ProductosService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(Producto)
     private readonly productosRepo: Repository<Producto>,
   ) {}
 
+  /** La secuencia de Postgres da números únicos aunque dos personas guarden a la vez. */
+  async onApplicationBootstrap() {
+    await this.productosRepo.query(`CREATE SEQUENCE IF NOT EXISTS ${SECUENCIA_CODIGO} START 1`);
+  }
+
   async create(dto: CreateProductoDto): Promise<Producto> {
-    const producto = this.productosRepo.create(dto);
+    const [{ numero }] = (await this.productosRepo.query(
+      `SELECT nextval('${SECUENCIA_CODIGO}') AS numero`,
+    )) as { numero: string }[];
+    const producto = this.productosRepo.create({
+      ...dto,
+      codigo: formatearCodigo(Number(numero)),
+      stock: 0,
+    });
     return this.guardar(producto);
   }
 
@@ -31,7 +50,7 @@ export class ProductosService {
   async findOne(id: string): Promise<Producto> {
     const producto = await this.productosRepo.findOneBy({ id });
     if (!producto) {
-      throw new NotFoundException(`Producto ${id} no encontrado`);
+      throw new NotFoundException(`Materia prima ${id} no encontrada`);
     }
     return producto;
   }
@@ -52,7 +71,7 @@ export class ProductosService {
         (error.driverError as { code?: string }).code === PG_FOREIGN_KEY_VIOLATION
       ) {
         throw new ConflictException(
-          `No se puede eliminar ${producto.nombre}: tiene notas de entrada registradas`,
+          `No se puede eliminar ${producto.nombre}: tiene notas de entrada registradas. Desactívala en su lugar.`,
         );
       }
       throw error;
@@ -68,7 +87,7 @@ export class ProductosService {
         (error.driverError as { code?: string }).code === PG_UNIQUE_VIOLATION
       ) {
         throw new ConflictException(
-          `Ya existe un producto con el código ${producto.codigo}`,
+          `Ya existe una materia prima con el código ${producto.codigo}`,
         );
       }
       throw error;

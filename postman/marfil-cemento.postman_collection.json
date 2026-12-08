@@ -218,20 +218,11 @@
       ]
     },
     {
-      "name": "Productos",
+      "name": "Materia prima",
       "item": [
         {
-          "name": "Crear producto",
+          "name": "Crear materia prima",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('codigoProducto', 'CEM-' + Date.now());"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -239,7 +230,8 @@
                 "exec": [
                   "pm.test('Responde 201', () => pm.response.to.have.status(201));",
                   "const body = pm.response.json();",
-                  "pm.test('Devuelve id', () => pm.expect(body.id).to.be.a('string'));",
+                  "pm.test('Código automático MP-', () => pm.expect(body.codigo).to.match(/^MP-\\d{4,}$/));",
+                  "pm.test('Empieza con stock 0', () => pm.expect(body.stock).to.eql(0));",
                   "pm.collectionVariables.set('productoId', body.id);"
                 ]
               }
@@ -256,12 +248,12 @@
             "url": "{{baseUrl}}/productos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"codigo\": \"{{codigoProducto}}\",\n  \"nombre\": \"Cemento gris 42.5 kg\",\n  \"descripcion\": \"Cemento Portland tipo I\",\n  \"categoria\": \"Cemento\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 7.5,\n  \"precioVenta\": 9.25,\n  \"stock\": 120,\n  \"stockMinimo\": 20\n}"
+              "raw": "{\n  \"nombre\": \"Cemento gris 42.5 kg\",\n  \"descripcion\": \"Cemento Portland tipo I\",\n  \"categoria\": \"Cemento\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 7.5,\n  \"precioVenta\": 9.25,\n  \"stockMinimo\": 20\n}"
             }
           }
         },
         {
-          "name": "Listar productos",
+          "name": "Listar materia prima",
           "event": [
             {
               "listen": "test",
@@ -280,7 +272,7 @@
           }
         },
         {
-          "name": "Obtener producto",
+          "name": "Obtener materia prima",
           "event": [
             {
               "listen": "test",
@@ -298,7 +290,7 @@
           }
         },
         {
-          "name": "Actualizar producto",
+          "name": "Actualizar materia prima",
           "event": [
             {
               "listen": "test",
@@ -322,12 +314,12 @@
             "url": "{{baseUrl}}/productos/{{productoId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"precioVenta\": 9.75,\n  \"stock\": 150\n}"
+              "raw": "{\n  \"precioVenta\": 9.75,\n  \"stockMinimo\": 10\n}"
             }
           }
         },
         {
-          "name": "Crear producto inválido (400)",
+          "name": "Crear materia prima inválida (400)",
           "event": [
             {
               "listen": "test",
@@ -355,7 +347,35 @@
           }
         },
         {
-          "name": "Eliminar producto",
+          "name": "No acepta código ni stock a mano (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/productos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"X-1\",\n  \"stock\": 50,\n  \"nombre\": \"Arena\",\n  \"categoria\": \"Arena\",\n  \"precioCompra\": 1,\n  \"precioVenta\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "Eliminar materia prima",
           "event": [
             {
               "listen": "test",
@@ -378,17 +398,8 @@
       "name": "Notas de entrada",
       "item": [
         {
-          "name": "Crear producto para la nota",
+          "name": "Crear materia prima para la nota",
           "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.collectionVariables.set('codigoNota', 'UGC-' + Date.now());"
-                ]
-              }
-            },
             {
               "listen": "test",
               "script": {
@@ -411,7 +422,7 @@
             "url": "{{baseUrl}}/productos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"codigo\": \"{{codigoNota}}\",\n  \"nombre\": \"CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG\",\n  \"categoria\": \"Cemento\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 74.48,\n  \"precioVenta\": 82\n}"
+              "raw": "{\n  \"nombre\": \"CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG\",\n  \"categoria\": \"Cemento\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 74.48,\n  \"precioVenta\": 82\n}"
             }
           }
         },
@@ -635,7 +646,7 @@
           }
         },
         {
-          "name": "Borrar producto con notas (409)",
+          "name": "Borrar materia prima con notas (409)",
           "event": [
             {
               "listen": "test",

@@ -22,11 +22,26 @@ export interface Producto {
   actualizadoEn: string;
 }
 
-export type NuevoProducto = Pick<
-  Producto,
-  "codigo" | "nombre" | "unidad" | "precioCompra" | "precioVenta" | "stock"
-> &
-  Partial<Pick<Producto, "categoria" | "stockMinimo">>;
+/** Lo que se envía al crear o editar materia prima: el código y el stock los pone el sistema. */
+export interface DatosProducto {
+  nombre: string;
+  categoria: string;
+  unidad: UnidadMedida;
+  precioCompra: number;
+  precioVenta: number;
+  stockMinimo: number;
+  descripcion?: string;
+}
+
+export const CATEGORIAS = ["Cemento", "Arena", "Piedrín", "Block", "Hierro", "Cal", "Otros"];
+
+export const UNIDADES: { valor: UnidadMedida; texto: string }[] = [
+  { valor: "saco", texto: "Saco" },
+  { valor: "unidad", texto: "Unidad" },
+  { valor: "m3", texto: "Metro cúbico (m³)" },
+  { valor: "kg", texto: "Kilogramo" },
+  { valor: "tonelada", texto: "Tonelada" },
+];
 
 export interface Usuario {
   id: string;
@@ -149,13 +164,16 @@ export const authApi = {
 
 export const productosApi = {
   listar: () => request<Producto[]>("/productos"),
-  crear: (data: NuevoProducto) =>
+  crear: (data: DatosProducto) =>
     request<Producto>("/productos", {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  eliminar: (id: string) =>
-    request<void>(`/productos/${id}`, { method: "DELETE" }),
+  actualizar: (id: string, data: Partial<DatosProducto> & { activo?: boolean }) =>
+    request<Producto>(`/productos/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
 };
 
 export const usuariosApi = {

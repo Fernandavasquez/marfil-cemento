@@ -41,7 +41,7 @@ export function NotasTabla({ notas, cargando, vacio, acciones }: Props) {
         <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
           <tr>
             <th className="px-4 py-3">Pedido</th>
-            <th className="px-4 py-3">Producto</th>
+            <th className="px-4 py-3">Materia prima</th>
             <th className="px-4 py-3">Lugar de entrega</th>
             <th className="px-4 py-3 text-right">Cantidad</th>
             <th className="px-4 py-3 text-right">Precio c/u</th>

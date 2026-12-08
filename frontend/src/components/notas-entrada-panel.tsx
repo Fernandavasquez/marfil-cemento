@@ -141,14 +141,14 @@ export function NotasEntradaPanel() {
               <input name="numeroPedido" required inputMode="numeric" pattern="\d{4,30}" title="Solo dígitos" placeholder="0112697063" className={input} />
             </label>
             <label className={`${etiqueta} lg:col-span-2`}>
-              Producto
+              Materia prima
               <select name="productoId" required defaultValue="" className={input}>
                 <option value="" disabled>
-                  {productos.length ? "Selecciona un producto" : "Primero registra productos"}
+                  {productos.length ? "Selecciona la materia prima" : "Primero registra materia prima"}
                 </option>
                 {productos.map((p) => (
                   <option key={p.id} value={p.id}>
-                    {p.nombre}
+                    {p.codigo} · {p.nombre}
                   </option>
                 ))}
               </select>

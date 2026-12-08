@@ -10,6 +10,7 @@ import { UpdateProductoDto } from './dto/update-producto.dto.js';
 import { Producto } from './entities/producto.entity.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
+const PG_FOREIGN_KEY_VIOLATION = '23503';
 
 @Injectable()
 export class ProductosService {
@@ -43,7 +44,19 @@ export class ProductosService {
 
   async remove(id: string): Promise<void> {
     const producto = await this.findOne(id);
-    await this.productosRepo.remove(producto);
+    try {
+      await this.productosRepo.remove(producto);
+    } catch (error) {
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === PG_FOREIGN_KEY_VIOLATION
+      ) {
+        throw new ConflictException(
+          `No se puede eliminar ${producto.nombre}: tiene notas de entrada registradas`,
+        );
+      }
+      throw error;
+    }
   }
 
   private async guardar(producto: Producto): Promise<Producto> {

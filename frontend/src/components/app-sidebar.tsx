@@ -1,0 +1,167 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useState, type ReactNode } from "react";
+import { authApi, type RolUsuario } from "@/lib/api";
+import { useUsuario } from "./sesion";
+
+interface Opcion {
+  href: string;
+  texto: string;
+  icono: ReactNode;
+  /** Roles que la ven; sin roles, la ven todos. */
+  roles?: RolUsuario[];
+}
+
+const icono = (d: string) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden>
+    <path d={d} />
+  </svg>
+);
+
+const OPCIONES: Opcion[] = [
+  {
+    href: "/",
+    texto: "Productos",
+    icono: icono("M21 8 12 3 3 8v8l9 5 9-5V8ZM3 8l9 5 9-5M12 13v8"),
+  },
+  {
+    href: "/notas-entrada",
+    texto: "Notas de entrada",
+    icono: icono("M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1ZM8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2M12 11v6M9 14h6"),
+    roles: ["admin", "secretaria"],
+  },
+  {
+    href: "/inventario-notas",
+    texto: "Inventario de notas",
+    icono: icono("M4 6h16M4 12h16M4 18h10"),
+    roles: ["admin", "secretaria", "bodeguero", "caja"],
+  },
+  {
+    href: "/liberar-pedidos",
+    texto: "Liberar pedidos",
+    icono: icono("M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"),
+    roles: ["admin"],
+  },
+  {
+    href: "/usuarios",
+    texto: "Usuarios",
+    icono: icono("M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8ZM22 20v-1a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"),
+    roles: ["admin"],
+  },
+];
+
+const CUENTA: Opcion = {
+  href: "/cuenta",
+  texto: "Mi cuenta",
+  icono: icono("M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z"),
+};
+
+export function AppSidebar() {
+  const usuario = useUsuario();
+  const pathname = usePathname();
+  const router = useRouter();
+  const [abierto, setAbierto] = useState(false);
+  const [saliendo, setSaliendo] = useState(false);
+
+  async function cerrarSesion() {
+    setSaliendo(true);
+    await authApi.logout().catch(() => undefined);
+    router.replace("/login");
+  }
+
+  const visibles = OPCIONES.filter(
+    (o) => !o.roles || (usuario && o.roles.includes(usuario.rol)),
+  );
+
+  const enlace = (o: Opcion) => {
+    const activo = o.href === "/" ? pathname === "/" : pathname.startsWith(o.href);
+    return (
+      <Link
+        key={o.href}
+        href={o.href}
+        onClick={() => setAbierto(false)}
+        aria-current={activo ? "page" : undefined}
+        className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-colors ${
+          activo
+            ? "bg-stone-700 font-medium text-white"
+            : "text-stone-300 hover:bg-stone-800 hover:text-white"
+        }`}
+      >
+        {o.icono}
+        {o.texto}
+      </Link>
+    );
+  };
+
+  return (
+    <>
+      {/* Barra superior solo en pantallas pequeñas */}
+      <div className="sticky top-0 z-30 flex items-center justify-between bg-stone-900 px-4 py-3 text-white md:hidden">
+        <span className="font-semibold tracking-tight">Marfil Cemento</span>
+        <button
+          onClick={() => setAbierto(true)}
+          aria-label="Abrir menú"
+          className="rounded-md p-1.5 hover:bg-stone-800"
+        >
+          {icono("M4 6h16M4 12h16M4 18h16")}
+        </button>
+      </div>
+
+      {abierto && (
+        <div
+          className="fixed inset-0 z-40 bg-black/40 md:hidden"
+          onClick={() => setAbierto(false)}
+          aria-hidden
+        />
+      )}
+
+      <aside
+        className={`fixed inset-y-0 left-0 z-50 flex w-64 flex-col bg-stone-900 text-white transition-transform md:sticky md:top-0 md:h-screen md:translate-x-0 ${
+          abierto ? "translate-x-0" : "-translate-x-full"
+        }`}
+      >
+        <div className="flex items-center justify-between px-5 py-5">
+          <Link href="/" onClick={() => setAbierto(false)} className="text-lg font-semibold tracking-tight">
+            Marfil Cemento
+          </Link>
+          <button
+            onClick={() => setAbierto(false)}
+            aria-label="Cerrar menú"
+            className="rounded-md p-1 text-stone-400 hover:bg-stone-800 hover:text-white md:hidden"
+          >
+            {icono("M6 6l12 12M18 6 6 18")}
+          </button>
+        </div>
+
+        <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3">
+          {visibles.map(enlace)}
+        </nav>
+
+        <div className="flex flex-col gap-1 border-t border-stone-800 px-3 py-4">
+          {enlace(CUENTA)}
+          <button
+            onClick={cerrarSesion}
+            disabled={saliendo}
+            className="flex items-center gap-3 rounded-md px-3 py-2 text-left text-sm text-stone-300 hover:bg-stone-800 hover:text-white disabled:opacity-50"
+          >
+            {icono("M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l5-5-5-5M15 12H3")}
+            Cerrar sesión
+          </button>
+          {usuario && (
+            <div className="mt-3 flex items-center gap-3 px-3">
+              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-stone-700 text-sm font-semibold">
+                {usuario.nombre.charAt(0).toUpperCase()}
+              </div>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-medium">{usuario.nombre}</div>
+                <div className="text-xs capitalize text-stone-400">{usuario.rol}</div>
+              </div>
+            </div>
+          )}
+        </div>
+      </aside>
+    </>
+  );
+}

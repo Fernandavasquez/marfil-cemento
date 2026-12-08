@@ -47,12 +47,22 @@ cd ../frontend
 npm run dev                       # http://localhost:3000
 ```
 
+## Notas de entrada
+
+Registran los pedidos hechos a Cementos Progreso: número de pedido, producto, lugar de entrega, cantidad, precio c/u y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). El subtotal lo calcula el sistema. **No modifican el inventario.**
+
+1. La secretaria registra la nota; el pedido queda **pendiente**.
+2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** (se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
+3. Un pedido liberado ya no se puede editar ni eliminar.
+
+Los montos están en quetzales (GTQ).
+
 ## Inicio de sesión
 
 - `POST /api/auth/login` devuelve un token JWT y además lo guarda en la cookie HttpOnly `marfil_token`, que es la que usa el frontend.
 - Clientes como Postman envían el token en `Authorization: Bearer <token>`.
 - Todas las rutas exigen sesión, salvo `/api/health`, login y logout.
-- Roles: `admin` (gestiona usuarios) y `vendedor`. Ambos gestionan productos.
+- Roles: `admin`, `secretaria`, `vendedor`, `bodeguero` y `caja`. Solo `admin` gestiona usuarios; todos gestionan productos.
 - Cada usuario cambia su contraseña en **Mi cuenta** (frontend) o con `PATCH /api/auth/password`.
 - El login permite 5 intentos por minuto por IP.
 - La sesión dura `JWT_TTL` (8 h por defecto); al vencer hay que volver a ingresar.
@@ -69,6 +79,11 @@ npm run dev                       # http://localhost:3000
 | GET    | `/api/usuarios`       | Listar usuarios (admin) |
 | POST   | `/api/usuarios`       | Crear usuario (admin) |
 | PATCH  | `/api/usuarios/:id`   | Editar / desactivar usuario (admin) |
+| GET    | `/api/notas-entrada?estado=pendiente&formaPago=abasto&numeroPedido=0112` | Listar pedidos con filtros opcionales (todos menos vendedor) |
+| POST   | `/api/notas-entrada`  | Registrar nota de entrada (secretaria, admin) |
+| PATCH  | `/api/notas-entrada/:id` | Corregir una nota pendiente (secretaria, admin) |
+| POST   | `/api/notas-entrada/:id/liberar` | Liberar pedido: el piloto ya lo recogió (admin) |
+| DELETE | `/api/notas-entrada/:id` | Eliminar una nota pendiente (admin) |
 | GET    | `/api/productos`      | Listar productos    |
 | GET    | `/api/productos/:id`  | Obtener producto    |
 | POST   | `/api/productos`      | Crear producto      |

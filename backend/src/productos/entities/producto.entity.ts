@@ -5,6 +5,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { decimalTransformer } from '../../common/decimal.transformer.js';
 
 export enum UnidadMedida {
   SACO = 'saco',
@@ -13,12 +14,6 @@ export enum UnidadMedida {
   KILOGRAMO = 'kg',
   TONELADA = 'tonelada',
 }
-
-// Convierte el NUMERIC de Postgres (que llega como string) a number.
-const decimalTransformer = {
-  to: (value: number) => value,
-  from: (value: string | null) => (value === null ? null : Number(value)),
-};
 
 @Entity('productos')
 export class Producto {

@@ -9,6 +9,9 @@ import {
 export enum RolUsuario {
   ADMIN = 'admin',
   VENDEDOR = 'vendedor',
+  SECRETARIA = 'secretaria',
+  BODEGUERO = 'bodeguero',
+  CAJA = 'caja',
 }
 
 @Entity('usuarios')

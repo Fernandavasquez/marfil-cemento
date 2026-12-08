@@ -28,6 +28,18 @@
     {
       "key": "usuarioId",
       "value": ""
+    },
+    {
+      "key": "notaProductoId",
+      "value": ""
+    },
+    {
+      "key": "notaId",
+      "value": ""
+    },
+    {
+      "key": "numeroPedido",
+      "value": ""
     }
   ],
   "item": [
@@ -358,6 +370,286 @@
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/productos/{{productoId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Notas de entrada",
+      "item": [
+        {
+          "name": "Crear producto para la nota",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('codigoNota', 'UGC-' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('notaProductoId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/productos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"codigo\": \"{{codigoNota}}\",\n  \"nombre\": \"CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG\",\n  \"categoria\": \"Cemento\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 74.48,\n  \"precioVenta\": 82\n}"
+            }
+          }
+        },
+        {
+          "name": "Registrar nota de entrada",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('numeroPedido', String(Date.now()).slice(-10));"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "const n = pm.response.json();",
+                  "pm.test('Calcula el subtotal', () => pm.expect(n.subtotal).to.eql(46922.4));",
+                  "pm.test('Queda pendiente', () => pm.expect(n.estado).to.eql('pendiente'));",
+                  "pm.test('Proveedor por defecto', () => pm.expect(n.proveedor).to.eql('Cementos Progreso'));",
+                  "pm.test('Guarda quién la registró', () => pm.expect(n.registradoPor.email).to.eql(pm.collectionVariables.get('adminEmail')));",
+                  "pm.test('Guarda forma de pago y cuenta', () => { pm.expect(n.formaPago).to.eql('abasto'); pm.expect(n.cuenta).to.eql('ABASTO CEMPRO 000-007927-7'); });",
+                  "pm.collectionVariables.set('notaId', n.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"productoId\": \"{{notaProductoId}}\",\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"cantidad\": 630,\n  \"precioUnitario\": 74.48,\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"autorizacion\": \"300072REQ0005371\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Pedido duplicado (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"productoId\": \"{{notaProductoId}}\",\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"cantidad\": 630,\n  \"precioUnitario\": 74.48,\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"autorizacion\": \"300072REQ0005371\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Listar pendientes",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().map((n) => n.id);",
+                  "pm.test('Incluye la nota nueva', () => pm.expect(ids).to.include(pm.collectionVariables.get('notaId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/notas-entrada?estado=pendiente"
+          }
+        },
+        {
+          "name": "Buscar por número de pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
+                  "pm.test('Encuentra el pedido', () => pm.expect(n.map((x) => x.id)).to.include(pm.collectionVariables.get('notaId')));",
+                  "pm.test('Todos coinciden', () => n.forEach((x) => pm.expect(x.numeroPedido).to.include(pm.collectionVariables.get('numeroPedido').slice(-6))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/notas-entrada?estado=pendiente&numeroPedido={{numeroPedido}}"
+          }
+        },
+        {
+          "name": "Filtrar por nota de crédito",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
+                  "pm.test('Solo notas de crédito', () => n.forEach((x) => pm.expect(x.formaPago).to.eql('nota_credito')));",
+                  "pm.test('No incluye la de abasto', () => pm.expect(n.map((x) => x.id)).to.not.include(pm.collectionVariables.get('notaId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/notas-entrada?formaPago=nota_credito"
+          }
+        },
+        {
+          "name": "Forma de pago inválida (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/notas-entrada?formaPago=efectivo"
+          }
+        },
+        {
+          "name": "Liberar pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
+                  "pm.test('Queda liberado', () => pm.expect(n.estado).to.eql('liberado'));",
+                  "pm.test('Guarda fecha y quién liberó', () => { pm.expect(n.liberadoEn).to.be.a('string'); pm.expect(n.liberadoPor.email).to.eql(pm.collectionVariables.get('adminEmail')); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/liberar"
+          }
+        },
+        {
+          "name": "Liberar dos veces (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/liberar"
+          }
+        },
+        {
+          "name": "Editar un pedido liberado (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cantidad\": 1\n}"
+            }
+          }
+        },
+        {
+          "name": "Borrar producto con notas (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/productos/{{notaProductoId}}"
           }
         }
       ]

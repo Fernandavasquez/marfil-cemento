@@ -7,13 +7,10 @@ import {
   type Producto,
   type UnidadMedida,
 } from "@/lib/api";
+import { formatoPrecio } from "@/lib/formato";
 
 const UNIDADES: UnidadMedida[] = ["saco", "unidad", "m3", "kg", "tonelada"];
 
-const moneda = new Intl.NumberFormat("es", {
-  style: "currency",
-  currency: "USD",
-});
 
 export function ProductosPanel() {
   const [productos, setProductos] = useState<Producto[]>([]);
@@ -167,8 +164,8 @@ export function ProductosPanel() {
                   <td className="px-4 py-3">{p.nombre}</td>
                   <td className="px-4 py-3">{p.categoria ?? "—"}</td>
                   <td className="px-4 py-3">{p.unidad}</td>
-                  <td className="px-4 py-3 text-right">{moneda.format(p.precioCompra)}</td>
-                  <td className="px-4 py-3 text-right">{moneda.format(p.precioVenta)}</td>
+                  <td className="px-4 py-3 text-right">{formatoPrecio(p.precioCompra)}</td>
+                  <td className="px-4 py-3 text-right">{formatoPrecio(p.precioVenta)}</td>
                   <td
                     className={`px-4 py-3 text-right font-medium ${
                       p.stock <= p.stockMinimo ? "text-red-600" : ""

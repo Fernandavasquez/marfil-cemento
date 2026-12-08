@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
-import { ApiError, usuariosApi, type RolUsuario, type Usuario } from "@/lib/api";
+import { ApiError, ROLES, usuariosApi, type RolUsuario, type Usuario } from "@/lib/api";
 
 export function UsuariosPanel() {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
@@ -85,8 +85,11 @@ export function UsuariosPanel() {
           <input name="email" type="email" placeholder="Correo" required className={input} />
           <input name="password" type="password" placeholder="Contraseña (mín. 8)" minLength={8} required className={input} autoComplete="new-password" />
           <select name="rol" defaultValue="vendedor" className={input}>
-            <option value="vendedor">vendedor</option>
-            <option value="admin">admin</option>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {r}
+              </option>
+            ))}
           </select>
           <button
             type="submit"

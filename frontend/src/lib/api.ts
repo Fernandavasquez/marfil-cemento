@@ -2,7 +2,9 @@ export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
 export type UnidadMedida = "saco" | "unidad" | "m3" | "kg" | "tonelada";
-export type RolUsuario = "admin" | "vendedor";
+export type RolUsuario = "admin" | "vendedor" | "secretaria" | "bodeguero" | "caja";
+
+export const ROLES: RolUsuario[] = ["admin", "secretaria", "vendedor", "bodeguero", "caja"];
 
 export interface Producto {
   id: string;
@@ -41,6 +43,57 @@ export interface NuevoUsuario {
   email: string;
   password: string;
   rol: RolUsuario;
+}
+
+export type EstadoNotaEntrada = "pendiente" | "liberado";
+export type FormaPago = "abasto" | "nota_credito";
+
+export const FORMAS_PAGO: { valor: FormaPago; texto: string }[] = [
+  { valor: "abasto", texto: "Abasto" },
+  { valor: "nota_credito", texto: "Nota de crédito" },
+];
+
+export const textoFormaPago = (valor: string) =>
+  FORMAS_PAGO.find((f) => f.valor === valor)?.texto ?? valor;
+
+export interface FiltroNotas {
+  estado?: EstadoNotaEntrada;
+  formaPago?: FormaPago;
+  numeroPedido?: string;
+}
+
+type UsuarioResumen = Pick<Usuario, "id" | "nombre" | "email" | "rol">;
+
+export interface NotaEntrada {
+  id: string;
+  numeroPedido: string;
+  proveedor: string;
+  producto: Producto;
+  lugarEntrega: string;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+  formaPago: FormaPago;
+  banco: string;
+  cuenta: string | null;
+  autorizacion: string;
+  estado: EstadoNotaEntrada;
+  registradoPor: UsuarioResumen | null;
+  liberadoEn: string | null;
+  liberadoPor: UsuarioResumen | null;
+  creadoEn: string;
+}
+
+export interface NuevaNotaEntrada {
+  numeroPedido: string;
+  productoId: string;
+  lugarEntrega: string;
+  cantidad: number;
+  precioUnitario: number;
+  formaPago: FormaPago;
+  banco: string;
+  cuenta: string;
+  autorizacion: string;
 }
 
 export class ApiError extends Error {
@@ -117,4 +170,22 @@ export const usuariosApi = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+};
+
+export const notasEntradaApi = {
+  listar: (filtro: FiltroNotas = {}) => {
+    const params = new URLSearchParams(
+      Object.entries(filtro).filter(([, v]) => v) as [string, string][],
+    ).toString();
+    return request<NotaEntrada[]>(`/notas-entrada${params ? `?${params}` : ""}`);
+  },
+  crear: (data: NuevaNotaEntrada) =>
+    request<NotaEntrada>("/notas-entrada", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  liberar: (id: string) =>
+    request<NotaEntrada>(`/notas-entrada/${id}/liberar`, { method: "POST" }),
+  eliminar: (id: string) =>
+    request<void>(`/notas-entrada/${id}`, { method: "DELETE" }),
 };

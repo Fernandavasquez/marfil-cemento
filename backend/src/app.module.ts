@@ -7,6 +7,7 @@ import { ThrottlerModule } from '@nestjs/throttler';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
+import { CategoriasModule } from './categorias/categorias.module.js';
 import { NotasEntradaModule } from './notas-entrada/notas-entrada.module.js';
 import { ProductosModule } from './productos/productos.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
@@ -45,6 +46,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     ThrottlerModule.forRoot([{ ttl: 60_000, limit: 60 }]),
     UsuariosModule,
     AuthModule,
+    CategoriasModule,
     ProductosModule,
     NotasEntradaModule,
   ],

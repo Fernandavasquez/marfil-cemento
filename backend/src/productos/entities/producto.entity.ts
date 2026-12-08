@@ -2,9 +2,12 @@ import {
   Column,
   CreateDateColumn,
   Entity,
+  JoinColumn,
+  ManyToOne,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Categoria } from '../../categorias/entities/categoria.entity.js';
 import { decimalTransformer } from '../../common/decimal.transformer.js';
 
 export enum UnidadMedida {
@@ -29,8 +32,14 @@ export class Producto {
   @Column({ type: 'text', nullable: true })
   descripcion: string | null;
 
-  @Column({ type: 'varchar', length: 80, nullable: true })
-  categoria: string | null;
+  /** Obligatoria al crear; la columna admite null solo por los registros anteriores. */
+  @ManyToOne(() => Categoria, (categoria) => categoria.productos, {
+    eager: true,
+    nullable: true,
+    onDelete: 'RESTRICT',
+  })
+  @JoinColumn({ name: 'categoria_id' })
+  categoria: Categoria | null;
 
   @Column({ type: 'enum', enum: UnidadMedida, default: UnidadMedida.UNIDAD })
   unidad: UnidadMedida;

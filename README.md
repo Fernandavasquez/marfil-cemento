@@ -62,7 +62,8 @@ Los montos están en quetzales (GTQ).
 - `POST /api/auth/login` devuelve un token JWT y además lo guarda en la cookie HttpOnly `marfil_token`, que es la que usa el frontend.
 - Clientes como Postman envían el token en `Authorization: Bearer <token>`.
 - Todas las rutas exigen sesión, salvo `/api/health`, login y logout.
-- Roles: `admin`, `secretaria`, `vendedor`, `bodeguero` y `caja`. Solo `admin` gestiona usuarios; admin y secretaria gestionan la materia prima y todos la consultan.
+- Roles: `admin`, `secretaria`, `vendedor`, `bodeguero` y `caja`. Solo `admin` gestiona usuarios; admin y secretaria gestionan la materia prima y las categorías; todos las consultan.
+- Al arrancar con la tabla vacía se crean las categorías Cemento, Arena, Piedrín, Block, Hierro, Cal y Otros.
 - Cada usuario cambia su contraseña en **Mi cuenta** (frontend) o con `PATCH /api/auth/password`.
 - El login permite 5 intentos por minuto por IP.
 - La sesión dura `JWT_TTL` (8 h por defecto); al vencer hay que volver a ingresar.
@@ -84,6 +85,10 @@ Los montos están en quetzales (GTQ).
 | PATCH  | `/api/notas-entrada/:id` | Corregir una nota pendiente (secretaria, admin) |
 | POST   | `/api/notas-entrada/:id/liberar` | Liberar pedido: el piloto ya lo recogió (admin) |
 | DELETE | `/api/notas-entrada/:id` | Eliminar una nota pendiente (admin) |
+| GET    | `/api/categorias`     | Listar categorías con su total de materia prima |
+| POST   | `/api/categorias`     | Crear categoría (admin, secretaria) |
+| PATCH  | `/api/categorias/:id` | Renombrar, editar o activar/desactivar (admin, secretaria) |
+| DELETE | `/api/categorias/:id` | Eliminar una categoría sin materia prima (admin) |
 | GET    | `/api/productos`      | Listar materia prima |
 | GET    | `/api/productos/:id`  | Obtener materia prima |
 | POST   | `/api/productos`      | Crear materia prima; el código (MP-0001…) es automático y el stock empieza en 0 (admin, secretaria) |

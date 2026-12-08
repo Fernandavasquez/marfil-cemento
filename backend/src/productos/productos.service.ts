@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
+import { CategoriasService } from '../categorias/categorias.service.js';
 import { CreateProductoDto } from './dto/create-producto.dto.js';
 import { UpdateProductoDto } from './dto/update-producto.dto.js';
 import { Producto } from './entities/producto.entity.js';
@@ -24,6 +25,7 @@ export class ProductosService implements OnApplicationBootstrap {
   constructor(
     @InjectRepository(Producto)
     private readonly productosRepo: Repository<Producto>,
+    private readonly categorias: CategoriasService,
   ) {}
 
   /** La secuencia de Postgres da números únicos aunque dos personas guarden a la vez. */
@@ -35,8 +37,10 @@ export class ProductosService implements OnApplicationBootstrap {
     const [{ numero }] = (await this.productosRepo.query(
       `SELECT nextval('${SECUENCIA_CODIGO}') AS numero`,
     )) as { numero: string }[];
+    const { categoriaId, ...datos } = dto;
     const producto = this.productosRepo.create({
-      ...dto,
+      ...datos,
+      categoria: await this.categorias.findActiva(categoriaId),
       codigo: formatearCodigo(Number(numero)),
       stock: 0,
     });
@@ -57,7 +61,9 @@ export class ProductosService implements OnApplicationBootstrap {
 
   async update(id: string, dto: UpdateProductoDto): Promise<Producto> {
     const producto = await this.findOne(id);
-    this.productosRepo.merge(producto, dto);
+    const { categoriaId, ...datos } = dto;
+    this.productosRepo.merge(producto, datos);
+    if (categoriaId) producto.categoria = await this.categorias.findActiva(categoriaId);
     return this.guardar(producto);
   }
 

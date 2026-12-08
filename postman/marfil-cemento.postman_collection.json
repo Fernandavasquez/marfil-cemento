@@ -40,6 +40,18 @@
     {
       "key": "numeroPedido",
       "value": ""
+    },
+    {
+      "key": "categoriaId",
+      "value": ""
+    },
+    {
+      "key": "nombreCategoria",
+      "value": ""
+    },
+    {
+      "key": "nombreRepetido",
+      "value": ""
     }
   ],
   "item": [
@@ -218,6 +230,146 @@
       ]
     },
     {
+      "name": "Categorías",
+      "item": [
+        {
+          "name": "Crear categoría",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('nombreCategoria', 'Prueba ' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "const cat = pm.response.json();",
+                  "pm.test('Empieza sin materia prima', () => pm.expect(cat.totalProductos).to.eql(0));",
+                  "pm.collectionVariables.set('categoriaId', cat.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/categorias",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{nombreCategoria}}\",\n  \"descripcion\": \"Categoría de prueba de Postman\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Nombre repetido con otras mayúsculas (409)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('nombreRepetido', pm.collectionVariables.get('nombreCategoria').toUpperCase());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/categorias",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{nombreRepetido}}\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Listar categorías",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const ids = pm.response.json().map((x) => x.id);",
+                  "pm.test('Incluye la nueva', () => pm.expect(ids).to.include(pm.collectionVariables.get('categoriaId')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/categorias"
+          }
+        },
+        {
+          "name": "Renombrar categoría",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('nombreCategoria', pm.collectionVariables.get('nombreCategoria') + ' editada');"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cambia el nombre', () => pm.expect(pm.response.json().nombre).to.eql(pm.collectionVariables.get('nombreCategoria')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/categorias/{{categoriaId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{nombreCategoria}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Materia prima",
       "item": [
         {
@@ -232,6 +384,7 @@
                   "const body = pm.response.json();",
                   "pm.test('Código automático MP-', () => pm.expect(body.codigo).to.match(/^MP-\\d{4,}$/));",
                   "pm.test('Empieza con stock 0', () => pm.expect(body.stock).to.eql(0));",
+                  "pm.test('Trae la categoría', () => pm.expect(body.categoria.id).to.eql(pm.collectionVariables.get('categoriaId')));",
                   "pm.collectionVariables.set('productoId', body.id);"
                 ]
               }
@@ -248,7 +401,7 @@
             "url": "{{baseUrl}}/productos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Cemento gris 42.5 kg\",\n  \"descripcion\": \"Cemento Portland tipo I\",\n  \"categoria\": \"Cemento\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 7.5,\n  \"precioVenta\": 9.25,\n  \"stockMinimo\": 20\n}"
+              "raw": "{\n  \"nombre\": \"Cemento gris 42.5 kg\",\n  \"descripcion\": \"Cemento Portland tipo I\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 7.5,\n  \"precioVenta\": 9.25,\n  \"stockMinimo\": 20,\n  \"categoriaId\": \"{{categoriaId}}\"\n}"
             }
           }
         },
@@ -370,7 +523,7 @@
             "url": "{{baseUrl}}/productos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"codigo\": \"X-1\",\n  \"stock\": 50,\n  \"nombre\": \"Arena\",\n  \"categoria\": \"Arena\",\n  \"precioCompra\": 1,\n  \"precioVenta\": 2\n}"
+              "raw": "{\n  \"codigo\": \"X-1\",\n  \"stock\": 50,\n  \"nombre\": \"Arena\",\n  \"precioCompra\": 1,\n  \"precioVenta\": 2,\n  \"categoriaId\": \"{{categoriaId}}\"\n}"
             }
           }
         },
@@ -422,7 +575,7 @@
             "url": "{{baseUrl}}/productos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG\",\n  \"categoria\": \"Cemento\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 74.48,\n  \"precioVenta\": 82\n}"
+              "raw": "{\n  \"nombre\": \"CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 74.48,\n  \"precioVenta\": 82,\n  \"categoriaId\": \"{{categoriaId}}\"\n}"
             }
           }
         },
@@ -661,6 +814,81 @@
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/productos/{{notaProductoId}}"
+          }
+        },
+        {
+          "name": "Eliminar categoría con materia prima (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/categorias/{{categoriaId}}"
+          }
+        },
+        {
+          "name": "Desactivar categoría",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Queda desactivada', () => pm.expect(pm.response.json().activo).to.eql(false));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/categorias/{{categoriaId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activo\": false\n}"
+            }
+          }
+        },
+        {
+          "name": "Materia prima con categoría desactivada (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/productos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Arena\",\n  \"categoriaId\": \"{{categoriaId}}\",\n  \"precioCompra\": 1,\n  \"precioVenta\": 2\n}"
+            }
           }
         }
       ]

@@ -1,20 +1,23 @@
 "use client";
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
-  CATEGORIAS,
+  categoriasApi,
   productosApi,
   UNIDADES,
+  type Categoria,
   type DatosProducto,
   type Producto,
   type UnidadMedida,
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
+import { useConfirmar } from "./confirmar-dialogo";
 import { useUsuario } from "./sesion";
 
 interface Formulario {
   nombre: string;
-  categoria: string;
+  categoriaId: string;
   unidad: UnidadMedida;
   precioCompra: string;
   precioVenta: string;
@@ -24,7 +27,7 @@ interface Formulario {
 
 const VACIO: Formulario = {
   nombre: "",
-  categoria: "",
+  categoriaId: "",
   unidad: "saco",
   precioCompra: "",
   precioVenta: "",
@@ -34,7 +37,7 @@ const VACIO: Formulario = {
 
 const aFormulario = (p: Producto): Formulario => ({
   nombre: p.nombre,
-  categoria: p.categoria ?? "",
+  categoriaId: p.categoria?.id ?? "",
   unidad: p.unidad,
   precioCompra: String(p.precioCompra),
   precioVenta: String(p.precioVenta),
@@ -62,9 +65,11 @@ function TextoGanancia({ costo, venta }: { costo: number; venta: number }) {
 
 export function MateriaPrimaPanel() {
   const usuario = useUsuario();
+  const [confirmar, dialogo] = useConfirmar();
   const puedeGestionar = usuario?.rol === "admin" || usuario?.rol === "secretaria";
 
   const [productos, setProductos] = useState<Producto[]>([]);
+  const [categorias, setCategorias] = useState<Categoria[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
@@ -85,6 +90,19 @@ export function MateriaPrimaPanel() {
 
   useEffect(() => {
     let activo = true;
+    categoriasApi
+      .listar()
+      .then((data) => {
+        if (activo) setCategorias(data);
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let activo = true;
     productosApi
       .listar()
       .then((data) => {
@@ -101,18 +119,17 @@ export function MateriaPrimaPanel() {
     };
   }, []);
 
-  // Categorías de la lista fija más las que ya existan en los datos.
-  const categorias = useMemo(() => {
-    const usadas = productos.map((p) => p.categoria).filter((c): c is string => !!c);
-    return [...new Set([...CATEGORIAS, ...usadas])];
-  }, [productos]);
+  // En el formulario: las activas, más la actual si se está editando una que se desactivó.
+  const categoriasFormulario = categorias.filter(
+    (c) => c.activo || c.id === form.categoriaId,
+  );
 
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
     return productos.filter(
       (p) =>
         (verInactivas || p.activo) &&
-        (categoria === "todas" || p.categoria === categoria) &&
+        (categoria === "todas" || p.categoria?.id === categoria) &&
         (!texto || p.nombre.toLowerCase().includes(texto) || p.codigo.toLowerCase().includes(texto)),
     );
   }, [productos, busqueda, categoria, verInactivas]);
@@ -137,7 +154,7 @@ export function MateriaPrimaPanel() {
     event.preventDefault();
     const datos: DatosProducto = {
       nombre: form.nombre.trim(),
-      categoria: form.categoria,
+      categoriaId: form.categoriaId,
       unidad: form.unidad,
       precioCompra: Number(form.precioCompra),
       precioVenta: Number(form.precioVenta),
@@ -167,7 +184,14 @@ export function MateriaPrimaPanel() {
 
   async function alternarActivo(p: Producto) {
     const accion = p.activo ? "Desactivar" : "Activar";
-    if (!confirm(`¿${accion} ${p.nombre}?`)) return;
+    const ok = await confirmar({
+      titulo: `${accion} ${p.nombre}`,
+      mensaje: p.activo
+        ? "Dejará de aparecer para notas de entrada nuevas. Su historial se conserva y puedes activarla de nuevo cuando quieras."
+        : "Volverá a aparecer para registrar notas de entrada.",
+      confirmar: accion,
+    });
+    if (!ok) return;
     try {
       await productosApi.actualizar(p.id, { activo: !p.activo });
       setError(null);
@@ -187,6 +211,7 @@ export function MateriaPrimaPanel() {
 
   return (
     <div className="flex flex-col gap-8">
+      {dialogo}
       {puedeGestionar && (
         <section
           className={`rounded-xl border bg-white p-6 shadow-sm ${editando ? "border-amber-300 ring-2 ring-amber-100" : "border-stone-200"}`}
@@ -208,14 +233,20 @@ export function MateriaPrimaPanel() {
                 <input value={form.nombre} onChange={(e) => cambiar("nombre", e.target.value)} required maxLength={150} placeholder="CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG" className={input} />
               </label>
               <label className={etiqueta}>
-                Categoría
-                <select value={form.categoria} onChange={(e) => cambiar("categoria", e.target.value)} required className={input}>
+                <span className="flex items-baseline justify-between">
+                  Categoría
+                  <Link href="/categorias" className="font-normal text-stone-500 hover:underline">
+                    Administrar
+                  </Link>
+                </span>
+                <select value={form.categoriaId} onChange={(e) => cambiar("categoriaId", e.target.value)} required className={input}>
                   <option value="" disabled>
-                    Selecciona una categoría
+                    {categorias.length ? "Selecciona una categoría" : "Primero crea categorías"}
                   </option>
-                  {categorias.map((c) => (
-                    <option key={c} value={c}>
-                      {c}
+                  {categoriasFormulario.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.nombre}
+                      {c.activo ? "" : " (desactivada)"}
                     </option>
                   ))}
                 </select>
@@ -298,8 +329,8 @@ export function MateriaPrimaPanel() {
             <select value={categoria} onChange={(e) => setCategoria(e.target.value)} className={`${input} w-48`}>
               <option value="todas">Todas</option>
               {categorias.map((c) => (
-                <option key={c} value={c}>
-                  {c}
+                <option key={c.id} value={c.id}>
+                  {c.nombre}
                 </option>
               ))}
             </select>
@@ -347,7 +378,7 @@ export function MateriaPrimaPanel() {
                       {p.nombre}
                       {!p.activo && <span className="ml-2 rounded bg-stone-200 px-1.5 py-0.5 text-xs text-stone-600">Desactivada</span>}
                     </td>
-                    <td className="px-4 py-3">{p.categoria ?? "—"}</td>
+                    <td className="px-4 py-3">{p.categoria?.nombre ?? "—"}</td>
                     <td className="px-4 py-3">{UNIDADES.find((u) => u.valor === p.unidad)?.texto ?? p.unidad}</td>
                     <td className="px-4 py-3 text-right">{formatoQuetzales(p.precioCompra)}</td>
                     <td className="px-4 py-3 text-right">{formatoQuetzales(p.precioVenta)}</td>

@@ -5,6 +5,7 @@ import {
   IsNumber,
   IsOptional,
   IsString,
+  IsUUID,
   MaxLength,
   Min,
 } from 'class-validator';
@@ -20,10 +21,8 @@ export class CreateProductoDto {
   @MaxLength(150)
   nombre: string;
 
-  @IsString()
-  @IsNotEmpty({ message: 'Selecciona una categoría' })
-  @MaxLength(80)
-  categoria: string;
+  @IsUUID('4', { message: 'Selecciona una categoría' })
+  categoriaId: string;
 
   @IsOptional()
   @IsEnum(UnidadMedida, { message: 'Unidad de medida inválida' })

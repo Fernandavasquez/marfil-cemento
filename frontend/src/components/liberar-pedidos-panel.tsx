@@ -9,6 +9,7 @@ import {
   type NotaEntrada,
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
+import { useConfirmar } from "./confirmar-dialogo";
 import { NotasTabla } from "./notas-tabla";
 
 const VISTAS: { valor: EstadoNotaEntrada; texto: string }[] = [
@@ -17,6 +18,7 @@ const VISTAS: { valor: EstadoNotaEntrada; texto: string }[] = [
 ];
 
 export function LiberarPedidosPanel() {
+  const [confirmar, dialogo] = useConfirmar();
   const [notas, setNotas] = useState<NotaEntrada[]>([]);
   const [vista, setVista] = useState<EstadoNotaEntrada>("pendiente");
   const [formaPago, setFormaPago] = useState<FormaPago | "todos">("todos");
@@ -65,7 +67,17 @@ export function LiberarPedidosPanel() {
   }
 
   async function liberar(nota: NotaEntrada) {
-    if (!confirm(`¿Confirmas que el piloto ya recogió el pedido ${nota.numeroPedido}?`)) return;
+    const ok = await confirmar({
+      titulo: `Liberar el pedido ${nota.numeroPedido}`,
+      mensaje: (
+        <>
+          Confirma que el piloto ya recogió <strong>{nota.cantidad} {nota.producto?.nombre ?? ""}</strong> en{" "}
+          {nota.lugarEntrega}. El pedido pasará a <strong>Liberados</strong>.
+        </>
+      ),
+      confirmar: "Liberar pedido",
+    });
+    if (!ok) return;
     setProcesando(nota.id);
     try {
       await notasEntradaApi.liberar(nota.id);
@@ -81,7 +93,14 @@ export function LiberarPedidosPanel() {
   }
 
   async function eliminar(nota: NotaEntrada) {
-    if (!confirm(`¿Eliminar la nota del pedido ${nota.numeroPedido}? No se puede deshacer.`)) return;
+    const ok = await confirmar({
+      titulo: `Eliminar el pedido ${nota.numeroPedido}`,
+      mensaje: "La nota de entrada se borrará para siempre y no se puede deshacer.",
+      confirmar: "Eliminar",
+      peligro: true,
+      escribir: nota.numeroPedido,
+    });
+    if (!ok) return;
     setProcesando(nota.id);
     try {
       await notasEntradaApi.eliminar(nota.id);
@@ -102,6 +121,7 @@ export function LiberarPedidosPanel() {
 
   return (
     <div className="flex flex-col gap-6">
+      {dialogo}
       <section className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
         <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
           Buscar por número de pedido

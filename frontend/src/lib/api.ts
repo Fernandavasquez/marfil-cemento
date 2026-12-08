@@ -6,12 +6,26 @@ export type RolUsuario = "admin" | "vendedor" | "secretaria" | "bodeguero" | "ca
 
 export const ROLES: RolUsuario[] = ["admin", "secretaria", "vendedor", "bodeguero", "caja"];
 
+export interface Categoria {
+  id: string;
+  nombre: string;
+  descripcion: string | null;
+  activo: boolean;
+  /** Cuánta materia prima la usa. */
+  totalProductos: number;
+}
+
+export interface DatosCategoria {
+  nombre: string;
+  descripcion?: string;
+}
+
 export interface Producto {
   id: string;
   codigo: string;
   nombre: string;
   descripcion: string | null;
-  categoria: string | null;
+  categoria: Pick<Categoria, "id" | "nombre" | "activo"> | null;
   unidad: UnidadMedida;
   precioCompra: number;
   precioVenta: number;
@@ -25,15 +39,13 @@ export interface Producto {
 /** Lo que se envía al crear o editar materia prima: el código y el stock los pone el sistema. */
 export interface DatosProducto {
   nombre: string;
-  categoria: string;
+  categoriaId: string;
   unidad: UnidadMedida;
   precioCompra: number;
   precioVenta: number;
   stockMinimo: number;
   descripcion?: string;
 }
-
-export const CATEGORIAS = ["Cemento", "Arena", "Piedrín", "Block", "Hierro", "Cal", "Otros"];
 
 export const UNIDADES: { valor: UnidadMedida; texto: string }[] = [
   { valor: "saco", texto: "Saco" },
@@ -206,4 +218,20 @@ export const notasEntradaApi = {
     request<NotaEntrada>(`/notas-entrada/${id}/liberar`, { method: "POST" }),
   eliminar: (id: string) =>
     request<void>(`/notas-entrada/${id}`, { method: "DELETE" }),
+};
+
+export const categoriasApi = {
+  listar: () => request<Categoria[]>("/categorias"),
+  crear: (data: DatosCategoria) =>
+    request<Categoria>("/categorias", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  actualizar: (id: string, data: Partial<DatosCategoria> & { activo?: boolean }) =>
+    request<Categoria>(`/categorias/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  eliminar: (id: string) =>
+    request<void>(`/categorias/${id}`, { method: "DELETE" }),
 };

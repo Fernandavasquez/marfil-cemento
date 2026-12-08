@@ -1,6 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { Repository } from 'typeorm';
+import type { CategoriasService } from '../categorias/categorias.service.js';
 import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
 import { CreateProductoDto } from './dto/create-producto.dto.js';
 import type { Producto } from './entities/producto.entity.js';
@@ -22,20 +23,31 @@ describe('ProductosService.create', () => {
       create: vi.fn((datos: Partial<Producto>) => datos),
       save: vi.fn((p: Producto) => Promise.resolve(p)),
     };
-    const service = new ProductosService(repo as unknown as Repository<Producto>);
+    const cemento = { id: 'c-1', nombre: 'Cemento', activo: true };
+    const categorias = { findActiva: vi.fn().mockResolvedValue(cemento) };
+    const service = new ProductosService(
+      repo as unknown as Repository<Producto>,
+      categorias as unknown as CategoriasService,
+    );
     const creado = await service.create({
       nombre: 'Cemento UGC 42.5 kg',
-      categoria: 'Cemento',
+      categoriaId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60',
       precioCompra: 74.48,
       precioVenta: 82,
     });
     expect(creado.codigo).toBe('MP-0007');
     expect(creado.stock).toBe(0);
+    expect(creado.categoria).toBe(cemento);
   });
 });
 
 describe('CreateProductoDto', () => {
-  const base = { nombre: 'Arena de río', categoria: 'Arena', precioCompra: 100, precioVenta: 130 };
+  const base = {
+    nombre: 'Arena de río',
+    categoriaId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60',
+    precioCompra: 100,
+    precioVenta: 130,
+  };
   const errores = (datos: object) =>
     validate(plainToInstance(CreateProductoDto, datos), {
       whitelist: true,
@@ -47,8 +59,8 @@ describe('CreateProductoDto', () => {
   });
 
   it('exige la categoría', async () => {
-    const { categoria: _sin, ...sinCategoria } = base;
-    expect(await errores(sinCategoria)).toEqual(['categoria']);
+    const { categoriaId: _sin, ...sinCategoria } = base;
+    expect(await errores(sinCategoria)).toEqual(['categoriaId']);
   });
 
   it('no deja escribir el código ni el stock a mano', async () => {

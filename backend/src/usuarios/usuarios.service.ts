@@ -68,8 +68,27 @@ export class UsuariosService implements OnApplicationBootstrap {
     return usuario;
   }
 
-  async update(id: string, dto: UpdateUsuarioDto): Promise<Usuario> {
+  /**
+   * Edita nombre, correo, rol, contraseña o estado. Con `actual` (quien edita) se evita
+   * quedarse sin acceso: nadie se desactiva ni se quita el rol de admin a sí mismo, y
+   * siempre queda al menos un administrador activo.
+   */
+  async update(id: string, dto: UpdateUsuarioDto, actual?: Usuario): Promise<Usuario> {
     const usuario = await this.findOne(id);
+    const dejaDeSerAdmin =
+      usuario.rol === RolUsuario.ADMIN &&
+      usuario.activo &&
+      ((dto.rol !== undefined && dto.rol !== RolUsuario.ADMIN) || dto.activo === false);
+    if (actual && actual.id === id) {
+      if (dto.activo === false) throw new BadRequestException('No puedes desactivar tu propio usuario');
+      if (dto.rol !== undefined && dto.rol !== usuario.rol) {
+        throw new BadRequestException('No puedes cambiar tu propio rol');
+      }
+    }
+    if (dejaDeSerAdmin) {
+      const admins = await this.usuariosRepo.countBy({ rol: RolUsuario.ADMIN, activo: true });
+      if (admins <= 1) throw new ConflictException('Debe quedar al menos un administrador activo');
+    }
     const { password, ...datos } = dto;
     this.usuariosRepo.merge(usuario, datos);
     if (dto.email) usuario.email = normalizarEmail(dto.email);

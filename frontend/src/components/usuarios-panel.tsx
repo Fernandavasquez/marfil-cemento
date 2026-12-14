@@ -11,6 +11,8 @@ export function UsuariosPanel() {
   const [error, setError] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [exito, setExito] = useState<string | null>(null);
+  /** Usuario que se está editando en el formulario de arriba (null = crear uno nuevo). */
+  const [editando, setEditando] = useState<Usuario | null>(null);
   const yo = useUsuario();
   const [confirmar, dialogo] = useConfirmar();
 
@@ -52,17 +54,32 @@ export function UsuariosPanel() {
     event.preventDefault();
     const form = event.currentTarget;
     const data = new FormData(form);
+    const nombre = String(data.get("nombre")).trim();
+    const email = String(data.get("email")).trim();
+    const password = String(data.get("password") ?? "");
+    const rol = data.get("rol") as RolUsuario | null;
     setGuardando(true);
     try {
-      await usuariosApi.crear({
-        nombre: String(data.get("nombre")),
-        email: String(data.get("email")),
-        password: String(data.get("password")),
-        rol: data.get("rol") as RolUsuario,
-      });
-      form.reset();
+      if (editando) {
+        await usuariosApi.actualizar(editando.id, {
+          nombre,
+          email,
+          // Tu propio rol no se puede cambiar (el campo va deshabilitado y no se envía).
+          ...(rol ? { rol } : {}),
+          // Contraseña vacía = se queda la actual.
+          ...(password ? { password } : {}),
+        });
+        setExito(`Usuario ${nombre} actualizado${password ? " (con nueva contraseña)" : ""}.`);
+        setEditando(null);
+      } else {
+        await usuariosApi.crear({ nombre, email, password, rol: rol ?? "vendedor" });
+        setExito(`Usuario ${nombre} creado.`);
+        form.reset();
+      }
+      setError(null);
       await cargar();
     } catch (e) {
+      setExito(null);
       setError(mensaje(e));
     } finally {
       setGuardando(false);
@@ -72,10 +89,19 @@ export function UsuariosPanel() {
   async function alternarActivo(u: Usuario) {
     try {
       await usuariosApi.actualizar(u.id, { activo: !u.activo });
+      setError(null);
       await cargar();
     } catch (e) {
+      setExito(null);
       setError(mensaje(e));
     }
+  }
+
+  function editar(u: Usuario) {
+    setEditando(u);
+    setExito(null);
+    setError(null);
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function eliminar(u: Usuario) {
@@ -110,25 +136,63 @@ export function UsuariosPanel() {
     <div className="flex flex-col gap-8">
       {dialogo}
       <section className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
-        <h2 className="mb-4 text-lg font-semibold">Nuevo usuario</h2>
-        <form onSubmit={onSubmit} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          <input name="nombre" placeholder="Nombre" required className={input} />
-          <input name="email" type="email" placeholder="Correo" required className={input} />
-          <input name="password" type="password" placeholder="Contraseña (mín. 8)" minLength={8} required className={input} autoComplete="new-password" />
-          <select name="rol" defaultValue="vendedor" className={input}>
+        <h2 className="mb-4 text-lg font-semibold">
+          {editando ? `Editar usuario: ${editando.nombre}` : "Nuevo usuario"}
+        </h2>
+        {/* key: al cambiar de usuario el formulario se vuelve a llenar con sus datos. */}
+        <form
+          key={editando?.id ?? "nuevo"}
+          onSubmit={onSubmit}
+          className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4"
+        >
+          <input name="nombre" placeholder="Nombre" required maxLength={120} defaultValue={editando?.nombre} className={input} />
+          <input name="email" type="email" placeholder="Correo" required maxLength={160} defaultValue={editando?.email} className={input} />
+          <input
+            name="password"
+            type="password"
+            placeholder={editando ? "Nueva contraseña (opcional)" : "Contraseña (mín. 8)"}
+            minLength={8}
+            maxLength={128}
+            required={!editando}
+            className={input}
+            autoComplete="new-password"
+          />
+          <select
+            name="rol"
+            defaultValue={editando?.rol ?? "vendedor"}
+            disabled={editando?.id === yo?.id && !!editando}
+            title={editando?.id === yo?.id && editando ? "No puedes cambiar tu propio rol" : undefined}
+            className={`${input} disabled:bg-stone-100 disabled:text-stone-500`}
+          >
             {ROLES.map((r) => (
               <option key={r} value={r}>
                 {r}
               </option>
             ))}
           </select>
-          <button
-            type="submit"
-            disabled={guardando}
-            className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50 sm:col-span-2 lg:col-span-4"
-          >
-            {guardando ? "Guardando…" : "Crear usuario"}
-          </button>
+          {editando && (
+            <p className="text-xs text-stone-500 sm:col-span-2 lg:col-span-4">
+              Deja la contraseña vacía para conservar la actual.
+            </p>
+          )}
+          <div className="flex gap-3 sm:col-span-2 lg:col-span-4">
+            <button
+              type="submit"
+              disabled={guardando}
+              className="flex-1 rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+            >
+              {guardando ? "Guardando…" : editando ? "Guardar cambios" : "Crear usuario"}
+            </button>
+            {editando && (
+              <button
+                type="button"
+                onClick={() => setEditando(null)}
+                className="rounded-md border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-50"
+              >
+                Cancelar
+              </button>
+            )}
+          </div>
         </form>
       </section>
 
@@ -159,7 +223,7 @@ export function UsuariosPanel() {
               </tr>
             ) : (
               usuarios.map((u) => (
-                <tr key={u.id} className="border-b border-stone-100 last:border-0">
+                <tr key={u.id} className={`border-b border-stone-100 last:border-0 ${editando?.id === u.id ? "bg-amber-50" : ""}`}>
                   <td className="px-4 py-3">{u.nombre}</td>
                   <td className="px-4 py-3">{u.email}</td>
                   <td className="px-4 py-3">{u.rol}</td>
@@ -170,9 +234,14 @@ export function UsuariosPanel() {
                   </td>
                   <td className="px-4 py-3 text-right whitespace-nowrap">
                     <div className="flex justify-end gap-3">
-                      <button onClick={() => alternarActivo(u)} className="text-xs text-stone-700 hover:underline">
-                        {u.activo ? "Desactivar" : "Activar"}
+                      <button onClick={() => editar(u)} className="text-xs font-medium text-stone-800 hover:underline">
+                        Editar
                       </button>
+                      {u.id !== yo?.id && (
+                        <button onClick={() => alternarActivo(u)} className="text-xs text-stone-700 hover:underline">
+                          {u.activo ? "Desactivar" : "Activar"}
+                        </button>
+                      )}
                       {u.id !== yo?.id && (
                         <button onClick={() => eliminar(u)} className="text-xs text-red-600 hover:underline">
                           Eliminar

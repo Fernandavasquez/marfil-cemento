@@ -39,8 +39,12 @@ export class UsuariosController {
   }
 
   @Patch(':id')
-  update(@Param('id', ParseUUIDPipe) id: string, @Body() dto: UpdateUsuarioDto) {
-    return this.usuariosService.update(id, dto);
+  update(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: UpdateUsuarioDto,
+    @CurrentUser() actual: Usuario,
+  ) {
+    return this.usuariosService.update(id, dto, actual);
   }
 
   @Delete(':id')

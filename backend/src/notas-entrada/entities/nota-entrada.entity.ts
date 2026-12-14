@@ -44,6 +44,10 @@ export class NotaEntrada {
   @OneToMany(() => NotaEntradaLinea, (l) => l.nota, { eager: true, cascade: true })
   lineas: NotaEntradaLinea[];
 
+  /** Fecha del pedido, AAAA-MM-DD (puede ser anterior al día en que se registró). */
+  @Column({ name: 'fecha_pedido', type: 'date', default: () => 'CURRENT_DATE' })
+  fechaPedido: string;
+
   @Column({ name: 'lugar_entrega', type: 'varchar', length: 150 })
   lugarEntrega: string;
 

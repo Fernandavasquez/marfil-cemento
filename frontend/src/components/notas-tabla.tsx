@@ -75,7 +75,7 @@ export function NotasTabla({ notas, cargando, vacio, acciones }: Props) {
               <tr key={n.id} className="border-b border-stone-100 align-top last:border-0">
                 <td className="px-4 py-3">
                   <div className="font-mono font-medium">{n.numeroPedido}</div>
-                  <div className="text-xs text-stone-500">{formatoFecha(n.creadoEn)}</div>
+                  <div className="text-xs text-stone-500" title={`Registrado el ${formatoFecha(n.creadoEn)}`}>{formatoDia(n.fechaPedido)}</div>
                 </td>
                 <td className="px-4 py-3">
                   <ul className="flex flex-col gap-1.5">

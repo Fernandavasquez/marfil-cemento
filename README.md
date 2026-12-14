@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). **El total se descuenta del banco elegido** (si no alcanza, no se registra); al editar un pedido pendiente se ajusta la diferencia y al eliminarlo el dinero regresa al banco. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturación** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
+Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). **El total se descuenta del banco elegido** (si no alcanza, no se registra); al editar un pedido pendiente se ajusta la diferencia y al eliminarlo el dinero regresa al banco. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturación** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** (se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
@@ -79,7 +79,7 @@ Los montos están en quetzales (GTQ).
 | PATCH  | `/api/auth/password`  | Cambiar la propia contraseña (`passwordActual`, `passwordNueva`) |
 | GET    | `/api/usuarios`       | Listar usuarios (admin) |
 | POST   | `/api/usuarios`       | Crear usuario (admin) |
-| PATCH  | `/api/usuarios/:id`   | Editar / desactivar usuario (admin) |
+| PATCH  | `/api/usuarios/:id`   | Editar nombre, correo, rol, contraseña (opcional) o estado; nadie cambia su propio rol ni se desactiva, y siempre queda un admin activo (admin) |
 | DELETE | `/api/usuarios/:id`   | Eliminar usuario sin pedidos; no a sí mismo ni al último admin (admin) |
 | GET    | `/api/notas-entrada?estado=pendiente&formaPago=abasto&numeroPedido=0112` | Listar pedidos con filtros opcionales (todos menos vendedor) |
 | POST   | `/api/notas-entrada`  | Registrar nota de entrada (secretaria, admin) |

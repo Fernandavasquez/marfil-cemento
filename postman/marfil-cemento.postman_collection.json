@@ -813,7 +813,8 @@
                   "pm.test('Guarda quién la registró', () => pm.expect(n.registradoPor.email).to.eql(pm.collectionVariables.get('adminEmail')));",
                   "pm.test('Guarda forma de pago y cuenta', () => { pm.expect(n.formaPago).to.eql('abasto'); pm.expect(n.cuenta).to.eql('ABASTO CEMPRO 000-007927-7'); });",
                   "pm.collectionVariables.set('notaId', n.id);",
-                  "pm.test('Guarda el banco del pago', () => pm.expect(n.bancoId).to.eql(pm.collectionVariables.get('notaBancoId')));"
+                  "pm.test('Guarda el banco del pago', () => pm.expect(n.bancoId).to.eql(pm.collectionVariables.get('notaBancoId')));",
+                  "pm.test('Guarda la fecha del pedido', () => pm.expect(n.fechaPedido).to.eql('2026-12-01'));"
                 ]
               }
             }
@@ -829,7 +830,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"fechaPedido\": \"2026-12-01\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
             }
           }
         },
@@ -857,7 +858,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"fechaPedido\": \"2026-12-01\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
             }
           }
         },
@@ -905,7 +906,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}8\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 10000,\n      \"precioUnitario\": 100\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}8\",\n  \"fechaPedido\": \"2026-12-01\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 10000,\n      \"precioUnitario\": 100\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },
@@ -933,7 +934,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"fechaPedido\": \"2026-12-01\",\n  \"lineas\": [],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },
@@ -962,7 +963,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    },\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"fechaPedido\": \"2026-12-01\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    },\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },

@@ -41,6 +41,7 @@ describe('NotasEntradaService.create (varias materias primas)', () => {
   const usuario = { id: 'u' } as Usuario;
   const base = {
     numeroPedido: '0112697063',
+    fechaPedido: '2026-12-01',
     lugarEntrega: 'RECOGE SN GABRIEL',
     formaPago: FormaPago.ABASTO,
     bancoId: 'banco-bi',
@@ -79,6 +80,14 @@ describe('NotasEntradaService.create (varias materias primas)', () => {
     );
     expect(bancos.descontar).toHaveBeenCalledWith(manager, 'banco-bi', 46922.4);
     expect(repo.save.mock.calls[0][0]).toMatchObject({ banco: 'BI', bancoId: 'banco-bi' });
+  });
+
+  it('rechaza una fecha de pedido futura o imposible', async () => {
+    const { repo, service } = crear();
+    const lineas = [{ productoId: 'a', cantidad: 1, precioUnitario: 1 }];
+    await expect(service.create({ ...base, fechaPedido: '2999-01-01', lineas }, usuario)).rejects.toThrow(/futura/);
+    await expect(service.create({ ...base, fechaPedido: '2026-02-30', lineas }, usuario)).rejects.toThrow(/no es válida/);
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('si el banco no alcanza, no guarda el pedido', async () => {
@@ -206,6 +215,7 @@ describe('CreateNotaEntradaDto', () => {
     lineas: [
       { productoId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60', cantidad: 630, precioUnitario: 74.48 },
     ],
+    fechaPedido: '2026-12-01',
     lugarEntrega: 'RECOGE SN GABRIEL/QUETZALTENAN',
     formaPago: 'abasto',
     bancoId: '0d6f2c1e-4b8a-4c3d-9e7f-2a1b3c4d5e6f',

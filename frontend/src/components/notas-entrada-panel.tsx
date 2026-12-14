@@ -12,7 +12,7 @@ import {
   type NotaEntrada,
   type Producto,
 } from "@/lib/api";
-import { formatoQuetzales } from "@/lib/formato";
+import { formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
 import { NotasTabla } from "./notas-tabla";
 import { useUsuario } from "./sesion";
@@ -134,6 +134,7 @@ export function NotasEntradaPanel() {
     try {
       await notasEntradaApi.crear({
         numeroPedido,
+        fechaPedido: String(data.get("fechaPedido")),
         lineas: lineas.map((l) => ({
           productoId: l.productoId,
           cantidad: Number(l.cantidad),
@@ -193,7 +194,11 @@ export function NotasEntradaPanel() {
               N.º de pedido
               <input name="numeroPedido" required inputMode="numeric" pattern="\d{4,30}" title="Solo dígitos" placeholder="0112697063" className={input} />
             </label>
-            <label className={`${etiqueta} lg:col-span-3`}>
+            <label className={etiqueta}>
+              Fecha del pedido
+              <input name="fechaPedido" type="date" required defaultValue={hoyLocal()} max={hoyLocal()} className={input} />
+            </label>
+            <label className={`${etiqueta} sm:col-span-2`}>
               Lugar de entrega
               <input name="lugarEntrega" required placeholder="RECOGE SN GABRIEL/QUETZALTENAN" className={input} />
             </label>

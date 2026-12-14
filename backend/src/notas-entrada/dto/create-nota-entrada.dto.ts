@@ -49,6 +49,10 @@ export class CreateNotaEntradaDto {
   @Type(() => LineaNotaEntradaDto)
   lineas: LineaNotaEntradaDto[];
 
+  /** Fecha del pedido, AAAA-MM-DD; no puede ser futura. */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha del pedido debe ser AAAA-MM-DD' })
+  fechaPedido: string;
+
   @IsString()
   @IsNotEmpty({ message: 'Ingresa el lugar de entrega' })
   @MaxLength(150)

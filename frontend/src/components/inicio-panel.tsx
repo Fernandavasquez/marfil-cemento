@@ -11,7 +11,7 @@ import {
   type Producto,
   type RolUsuario,
 } from "@/lib/api";
-import { formatoFecha, formatoQuetzales } from "@/lib/formato";
+import { formatoDia, formatoQuetzales } from "@/lib/formato";
 import { EstadoNota } from "./notas-tabla";
 import { useUsuario } from "./sesion";
 
@@ -159,7 +159,7 @@ export function InicioPanel() {
                       <div className="truncate text-xs text-stone-500">
                         {n.lineas.map((l) => `${l.cantidad.toLocaleString("es-GT")} ${l.producto.nombre}`).join(" · ")}
                       </div>
-                      <div className="text-xs text-stone-400">{formatoFecha(n.creadoEn)}</div>
+                      <div className="text-xs text-stone-400">{formatoDia(n.fechaPedido)}</div>
                     </div>
                     <div className="flex items-start gap-4">
                       <span className="text-sm font-semibold tabular-nums">{formatoQuetzales(n.total)}</span>

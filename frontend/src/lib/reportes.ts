@@ -42,6 +42,7 @@ export function reporteNotas(
       filas,
       columnas: [
         { titulo: "N.º de pedido", valor: (f) => f.nota.numeroPedido, ancho: 15 },
+        { titulo: "Fecha del pedido", valor: (f) => formatoDia(f.nota.fechaPedido), ancho: 15 },
         { titulo: "Registrado", valor: (f) => formatoFecha(f.nota.creadoEn), ancho: 17 },
         { titulo: "Estado", valor: (f) => textoEstadoNota(f.nota), ancho: 11 },
         { titulo: "Proveedor", valor: (f) => f.nota.proveedor, ancho: 18 },
@@ -64,7 +65,7 @@ export function reporteNotas(
     pdf: {
       filas: notas,
       columnas: [
-        { titulo: "Pedido", valor: (n) => `${n.numeroPedido}\n${formatoFecha(n.creadoEn)}` },
+        { titulo: "Pedido", valor: (n) => `${n.numeroPedido}\n${formatoDia(n.fechaPedido)}` },
         {
           titulo: "Materia prima",
           valor: (n) =>

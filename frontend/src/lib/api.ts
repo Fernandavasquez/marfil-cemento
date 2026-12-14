@@ -107,6 +107,8 @@ export interface NotaEntrada {
   numeroPedido: string;
   proveedor: string;
   lineas: LineaNotaEntrada[];
+  /** AAAA-MM-DD */
+  fechaPedido: string;
   lugarEntrega: string;
   total: number;
   formaPago: FormaPago;
@@ -135,6 +137,8 @@ export interface NuevaLineaNotaEntrada {
 export interface NuevaNotaEntrada {
   numeroPedido: string;
   lineas: NuevaLineaNotaEntrada[];
+  /** AAAA-MM-DD; no puede ser futura. */
+  fechaPedido: string;
   lugarEntrega: string;
   formaPago: FormaPago;
   /** Banco del que se paga: se le descuenta el total del pedido. */

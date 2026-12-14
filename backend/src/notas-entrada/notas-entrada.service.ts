@@ -42,6 +42,17 @@ export function hoyGuatemala(ahora = new Date()): string {
   return new Date(ahora.getTime() - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
+/** Valida una fecha AAAA-MM-DD: que exista (no 30 de febrero) y que no sea futura. */
+export function validarFecha(fecha: string, nombre: string): void {
+  const dia = new Date(`${fecha}T00:00:00Z`);
+  if (Number.isNaN(dia.getTime()) || dia.toISOString().slice(0, 10) !== fecha) {
+    throw new BadRequestException(`La fecha ${nombre} no es válida`);
+  }
+  if (fecha > hoyGuatemala()) {
+    throw new BadRequestException(`La fecha ${nombre} no puede ser futura`);
+  }
+}
+
 /** Suma subtotales en centavos enteros para no acumular errores de coma flotante. */
 export function calcularTotal(subtotales: number[]): number {
   return subtotales.reduce((centavos, s) => centavos + Math.round(s * 100), 0) / 100;
@@ -59,6 +70,7 @@ export class NotasEntradaService {
   /** Registra el pedido y descuenta su total del banco, todo en una transacción. */
   async create(dto: CreateNotaEntradaDto, usuario: Usuario): Promise<NotaEntrada> {
     const { lineas, bancoId, ...datos } = dto;
+    validarFecha(dto.fechaPedido, 'del pedido');
     const nuevas = await this.armarLineas(lineas);
     const total = calcularTotal(nuevas.map((l) => l.subtotal));
     const id = await this.notasRepo.manager.transaction(async (manager) => {
@@ -108,6 +120,7 @@ export class NotasEntradaService {
     const actual = await this.findOne(id);
     this.exigirPendiente(actual, 'editar');
     const { lineas, bancoId, ...datos } = dto;
+    if (dto.fechaPedido !== undefined) validarFecha(dto.fechaPedido, 'del pedido');
     // Las materias primas que ya estaban en el pedido se aceptan aunque luego se desactivaran.
     const yaEnPedido = new Set(actual.lineas.map((l) => l.producto.id));
     const nuevas = lineas ? await this.armarLineas(lineas, yaEnPedido) : null;
@@ -161,13 +174,7 @@ export class NotasEntradaService {
   /** Marca un pedido liberado como facturado y guarda los datos de la factura. */
   async facturar(id: string, dto: FacturarNotaDto, usuario: Usuario): Promise<NotaEntrada> {
     const nota = await this.findOne(id);
-    const fecha = new Date(`${dto.fechaFactura}T00:00:00Z`);
-    if (Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== dto.fechaFactura) {
-      throw new BadRequestException('La fecha de la factura no es válida');
-    }
-    if (dto.fechaFactura > hoyGuatemala()) {
-      throw new BadRequestException('La fecha de la factura no puede ser futura');
-    }
+    validarFecha(dto.fechaFactura, 'de la factura');
     if (nota.estado !== EstadoNotaEntrada.LIBERADO) {
       throw new ConflictException(
         `El pedido ${nota.numeroPedido} aún no se ha liberado: libéralo antes de facturarlo`,

@@ -150,10 +150,10 @@ export function AppSidebar() {
           abierto ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-start justify-between gap-2 px-5 py-5">
-          <Link href="/" onClick={() => setAbierto(false)} className="flex min-w-0 flex-1 flex-col gap-3">
-            <LogoEmpresa className="w-full rounded-lg bg-white p-2" />
-            <span className="text-base leading-tight font-semibold tracking-tight">{EMPRESA}</span>
+        <div className="flex items-center justify-between gap-2 px-5 py-5">
+          <Link href="/" onClick={() => setAbierto(false)} className="flex min-w-0 flex-1 items-center gap-3">
+            <LogoEmpresa className="h-10 w-auto shrink-0 rounded bg-white p-0.5" />
+            <span className="text-sm leading-tight font-semibold tracking-tight">{EMPRESA}</span>
           </Link>
           <button
             onClick={() => setAbierto(false)}

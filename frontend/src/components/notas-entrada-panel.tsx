@@ -13,6 +13,7 @@ import {
   type Producto,
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
+import { CampoDinero } from "./campo-dinero";
 import { NotasTabla } from "./notas-tabla";
 import { useUsuario } from "./sesion";
 
@@ -66,7 +67,7 @@ export function NotasEntradaPanel() {
         // Al elegir la materia prima, propone su precio de costo si aún no hay precio.
         if (cambios.productoId && !l.precio) {
           const producto = productos.find((p) => p.id === cambios.productoId);
-          if (producto) nueva.precio = String(producto.precioCompra);
+          if (producto) nueva.precio = producto.precioCompra.toFixed(2);
         }
         return nueva;
       }),
@@ -222,8 +223,8 @@ export function NotasEntradaPanel() {
                       <input type="number" min="1" step="1" required value={l.cantidad} onChange={(e) => cambiarLinea(l.clave, { cantidad: e.target.value })} placeholder="630" className={input} />
                     </label>
                     <label className={etiqueta}>
-                      Precio c/u (Q)
-                      <input type="number" min="0" step="0.0001" required value={l.precio} onChange={(e) => cambiarLinea(l.clave, { precio: e.target.value })} placeholder="74.4800" className={input} />
+                      Precio c/u
+                      <CampoDinero required decimales={4} value={l.precio} onChange={(v) => cambiarLinea(l.clave, { precio: v })} placeholder="74.48" className={input} />
                     </label>
                     <div className={etiqueta}>
                       Subtotal

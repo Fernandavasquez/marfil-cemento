@@ -12,6 +12,7 @@ import {
   type UnidadMedida,
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
+import { CampoDinero } from "./campo-dinero";
 import { useConfirmar } from "./confirmar-dialogo";
 import { useUsuario } from "./sesion";
 
@@ -39,8 +40,8 @@ const aFormulario = (p: Producto): Formulario => ({
   nombre: p.nombre,
   categoriaId: p.categoria?.id ?? "",
   unidad: p.unidad,
-  precioCompra: String(p.precioCompra),
-  precioVenta: String(p.precioVenta),
+  precioCompra: p.precioCompra.toFixed(2),
+  precioVenta: p.precioVenta.toFixed(2),
   stockMinimo: String(p.stockMinimo),
   descripcion: p.descripcion ?? "",
 });
@@ -270,12 +271,12 @@ export function MateriaPrimaPanel() {
             <fieldset className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <legend className="mb-2 text-xs font-semibold uppercase tracking-wide text-stone-500">Precios e inventario</legend>
               <label className={etiqueta}>
-                Precio costo (Q)
-                <input type="number" min="0" step="0.01" required value={form.precioCompra} onChange={(e) => cambiar("precioCompra", e.target.value)} placeholder="74.48" className={input} />
+                Precio costo
+                <CampoDinero required value={form.precioCompra} onChange={(v) => cambiar("precioCompra", v)} placeholder="74.48" className={input} />
               </label>
               <label className={etiqueta}>
-                Precio venta (Q)
-                <input type="number" min="0" step="0.01" required value={form.precioVenta} onChange={(e) => cambiar("precioVenta", e.target.value)} placeholder="82.00" className={input} />
+                Precio venta
+                <CampoDinero required value={form.precioVenta} onChange={(v) => cambiar("precioVenta", v)} placeholder="82.00" className={input} />
               </label>
               <div className={etiqueta}>
                 Ganancia por unidad

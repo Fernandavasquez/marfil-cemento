@@ -3,6 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { bancosApi, type Banco } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
+import { CampoDinero } from "./campo-dinero";
 import { useConfirmar } from "./confirmar-dialogo";
 import { useUsuario } from "./sesion";
 
@@ -56,7 +57,7 @@ export function BancosPanel() {
   function empezarEdicion(b: Banco) {
     setEditando(b);
     setNombre(b.nombre);
-    setCantidad(String(b.cantidad));
+    setCantidad(b.cantidad.toFixed(2));
     setError(null);
     setExito(null);
   }
@@ -149,17 +150,8 @@ export function BancosPanel() {
               <input value={nombre} onChange={(e) => setNombre(e.target.value)} required maxLength={40} placeholder="Ej. Banco Industrial" className={input} />
             </label>
             <label className={etiqueta}>
-              Cantidad (Q)
-              <input
-                type="number"
-                min="0"
-                step="0.01"
-                required
-                value={cantidad}
-                onChange={(e) => setCantidad(e.target.value)}
-                placeholder="0.00"
-                className={`${input} tabular-nums`}
-              />
+              Cantidad
+              <CampoDinero required value={cantidad} onChange={setCantidad} placeholder="0.00" className={input} />
             </label>
             <div className="flex gap-3">
               <button

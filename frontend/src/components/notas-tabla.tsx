@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { textoFormaPago, type NotaEntrada } from "@/lib/api";
-import { formatoFecha, formatoPrecio, formatoQuetzales } from "@/lib/formato";
+import { formatoDia, formatoFecha, formatoPrecio, formatoQuetzales } from "@/lib/formato";
 
 interface Props {
   notas: NotaEntrada[];
@@ -16,6 +16,18 @@ export function EstadoNota({ nota }: { nota: NotaEntrada }) {
       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
         Pendiente
       </span>
+    );
+  }
+  if (nota.facturadoEn) {
+    return (
+      <div>
+        <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">Facturado</span>
+        <div className="mt-1 font-mono text-xs text-stone-700">{nota.facturaNumero}</div>
+        {nota.facturaFecha && <div className="text-xs text-stone-500">{formatoDia(nota.facturaFecha)}</div>}
+        {nota.facturaObservaciones && (
+          <div className="max-w-48 text-xs text-stone-500 italic">{nota.facturaObservaciones}</div>
+        )}
+      </div>
     );
   }
   return (

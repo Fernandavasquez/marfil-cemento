@@ -1047,6 +1047,34 @@
           }
         },
         {
+          "name": "Facturar un pedido pendiente (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/facturar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroFactura\": \"FEL-A1B2-{{numeroPedido}}\",\n  \"fechaFactura\": \"2026-12-01\",\n  \"observaciones\": \"Prueba Postman\"\n}"
+            }
+          }
+        },
+        {
           "name": "Liberar pedido",
           "event": [
             {
@@ -1111,6 +1139,132 @@
               "mode": "raw",
               "raw": "{\n  \"lugarEntrega\": \"OTRO LUGAR\"\n}"
             }
+          }
+        },
+        {
+          "name": "Fecha de factura futura (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/facturar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroFactura\": \"X\",\n  \"fechaFactura\": \"2999-01-01\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Facturar pedido",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const n = pm.response.json();",
+                  "pm.test('Guarda la factura', () => { pm.expect(n.facturaNumero).to.eql('FEL-A1B2-' + pm.collectionVariables.get('numeroPedido')); pm.expect(n.facturaFecha).to.eql('2026-12-01'); });",
+                  "pm.test('Guarda quién facturó', () => pm.expect(n.facturadoPor.email).to.eql(pm.collectionVariables.get('adminEmail')));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/facturar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroFactura\": \"FEL-A1B2-{{numeroPedido}}\",\n  \"fechaFactura\": \"2026-12-01\",\n  \"observaciones\": \"Prueba Postman\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Facturar dos veces (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/facturar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroFactura\": \"FEL-A1B2-{{numeroPedido}}\",\n  \"fechaFactura\": \"2026-12-01\",\n  \"observaciones\": \"Prueba Postman\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Filtrar facturados",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Todos tienen factura', () => pm.response.json().forEach((n) => pm.expect(n.facturadoEn).to.not.eql(null)));",
+                  "pm.test('Incluye el pedido', () => pm.expect(pm.response.json().some((n) => n.id === pm.collectionVariables.get('notaId'))).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/notas-entrada?facturado=si"
+          }
+        },
+        {
+          "name": "Quitar factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Vuelve a por facturar', () => pm.expect(pm.response.json().facturadoEn).to.eql(null));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/factura"
           }
         },
         {

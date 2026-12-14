@@ -5,12 +5,21 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { EntityManager, ILike, QueryFailedError, Repository, type FindOptionsWhere } from 'typeorm';
+import {
+  EntityManager,
+  ILike,
+  IsNull,
+  Not,
+  QueryFailedError,
+  Repository,
+  type FindOptionsWhere,
+} from 'typeorm';
 import { BancosService } from '../bancos/bancos.service.js';
 import { ProductosService } from '../productos/productos.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
 import type { CreateNotaEntradaDto, LineaNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
+import type { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import type { FiltroNotasDto } from './dto/filtro-notas.dto.js';
 import type { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaLinea } from './entities/nota-entrada-linea.entity.js';
@@ -26,6 +35,11 @@ export function calcularSubtotal(cantidad: number, precioUnitario: number): numb
   const precioDiezmilesimos = Math.round(precioUnitario * 10_000);
   const totalDiezmilesimos = cantidad * precioDiezmilesimos;
   return Math.round(totalDiezmilesimos / 100) / 100;
+}
+
+/** Fecha de hoy en Guatemala (UTC-6, sin horario de verano), AAAA-MM-DD. */
+export function hoyGuatemala(ahora = new Date()): string {
+  return new Date(ahora.getTime() - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
 }
 
 /** Suma subtotales en centavos enteros para no acumular errores de coma flotante. */
@@ -63,10 +77,11 @@ export class NotasEntradaService {
     return this.findOne(id);
   }
 
-  findAll({ estado, formaPago, numeroPedido }: FiltroNotasDto = {}): Promise<NotaEntrada[]> {
+  findAll({ estado, formaPago, numeroPedido, facturado }: FiltroNotasDto = {}): Promise<NotaEntrada[]> {
     const where: FindOptionsWhere<NotaEntrada> = {};
     if (estado) where.estado = estado;
     if (formaPago) where.formaPago = formaPago;
+    if (facturado) where.facturadoEn = facturado === 'si' ? Not(IsNull()) : IsNull();
     // Solo dígitos: el número de pedido no lleva letras, y así no entran comodines de LIKE.
     const busqueda = numeroPedido?.replace(/\D/g, '');
     if (busqueda) where.numeroPedido = ILike(`%${busqueda}%`);
@@ -139,6 +154,57 @@ export class NotasEntradaService {
     );
     if (!resultado.affected) {
       throw new ConflictException(`El pedido ${nota.numeroPedido} ya fue liberado`);
+    }
+    return this.findOne(id);
+  }
+
+  /** Marca un pedido liberado como facturado y guarda los datos de la factura. */
+  async facturar(id: string, dto: FacturarNotaDto, usuario: Usuario): Promise<NotaEntrada> {
+    const nota = await this.findOne(id);
+    const fecha = new Date(`${dto.fechaFactura}T00:00:00Z`);
+    if (Number.isNaN(fecha.getTime()) || fecha.toISOString().slice(0, 10) !== dto.fechaFactura) {
+      throw new BadRequestException('La fecha de la factura no es válida');
+    }
+    if (dto.fechaFactura > hoyGuatemala()) {
+      throw new BadRequestException('La fecha de la factura no puede ser futura');
+    }
+    if (nota.estado !== EstadoNotaEntrada.LIBERADO) {
+      throw new ConflictException(
+        `El pedido ${nota.numeroPedido} aún no se ha liberado: libéralo antes de facturarlo`,
+      );
+    }
+    // Condicional: si dos personas facturan a la vez, solo una gana.
+    const resultado = await this.notasRepo.update(
+      { id, estado: EstadoNotaEntrada.LIBERADO, facturadoEn: IsNull() },
+      {
+        facturaNumero: dto.numeroFactura.trim(),
+        facturaFecha: dto.fechaFactura,
+        facturaObservaciones: dto.observaciones?.trim() || null,
+        facturadoEn: new Date(),
+        facturadoPor: { id: usuario.id },
+      },
+    );
+    if (!resultado.affected) {
+      throw new ConflictException(`El pedido ${nota.numeroPedido} ya está facturado`);
+    }
+    return this.findOne(id);
+  }
+
+  /** Quita la factura de un pedido (si se marcó por error); vuelve a "Por facturar". */
+  async deshacerFactura(id: string): Promise<NotaEntrada> {
+    const nota = await this.findOne(id);
+    const resultado = await this.notasRepo.update(
+      { id, facturadoEn: Not(IsNull()) },
+      {
+        facturaNumero: null,
+        facturaFecha: null,
+        facturaObservaciones: null,
+        facturadoEn: null,
+        facturadoPor: null,
+      },
+    );
+    if (!resultado.affected) {
+      throw new ConflictException(`El pedido ${nota.numeroPedido} no está facturado`);
     }
     return this.findOne(id);
   }

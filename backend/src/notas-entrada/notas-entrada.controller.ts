@@ -15,6 +15,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
+import { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import { FiltroNotasDto } from './dto/filtro-notas.dto.js';
 import { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaPolicy } from './nota-entrada.policy.js';
@@ -53,6 +54,24 @@ export class NotasEntradaController {
   @Can(NotaEntradaPolicy, 'liberar')
   liberar(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() usuario: Usuario) {
     return this.notasService.liberar(id, usuario);
+  }
+
+  @Post(':id/facturar')
+  @HttpCode(HttpStatus.OK)
+  @Can(NotaEntradaPolicy, 'facturar')
+  facturar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: FacturarNotaDto,
+    @CurrentUser() usuario: Usuario,
+  ) {
+    return this.notasService.facturar(id, dto, usuario);
+  }
+
+  @Delete(':id/factura')
+  @HttpCode(HttpStatus.OK)
+  @Can(NotaEntradaPolicy, 'deshacerFactura')
+  deshacerFactura(@Param('id', ParseUUIDPipe) id: string) {
+    return this.notasService.deshacerFactura(id);
   }
 
   @Delete(':id')

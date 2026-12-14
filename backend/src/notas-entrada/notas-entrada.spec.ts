@@ -7,7 +7,12 @@ import type { ProductosService } from '../productos/productos.service.js';
 import type { BancosService } from '../bancos/bancos.service.js';
 import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import { EstadoNotaEntrada, FormaPago, type NotaEntrada } from './entities/nota-entrada.entity.js';
-import { calcularSubtotal, calcularTotal, NotasEntradaService } from './notas-entrada.service.js';
+import {
+  calcularSubtotal,
+  calcularTotal,
+  hoyGuatemala,
+  NotasEntradaService,
+} from './notas-entrada.service.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
 
 describe('calcularSubtotal', () => {
@@ -179,6 +184,15 @@ describe('NotasEntradaService.findAll (filtros)', () => {
     expect(where.numeroPedido.value).toBe('%011269%');
   });
 
+  it('filtra por facturados y sin facturar', async () => {
+    const { repo, service } = crear();
+    await service.findAll({ facturado: 'si' });
+    await service.findAll({ facturado: 'no' });
+    const [si, no] = repo.find.mock.calls.map((c) => c[0].where.facturadoEn);
+    expect(si._type).toBe('not');
+    expect(no._type).toBe('isNull');
+  });
+
   it('sin filtros devuelve todo', async () => {
     const { repo, service } = crear();
     await service.findAll();
@@ -217,5 +231,73 @@ describe('CreateNotaEntradaDto', () => {
     expect(
       await errores({ ...base, lineas: [{ productoId: 'x', cantidad: 0, precioUnitario: 1 }] }),
     ).toEqual(['lineas']);
+  });
+});
+
+describe('hoyGuatemala', () => {
+  it('usa la hora de Guatemala (UTC-6)', () => {
+    // 3:00 UTC del 15 todavía es el 14 en Guatemala.
+    expect(hoyGuatemala(new Date('2026-12-15T03:00:00Z'))).toBe('2026-12-14');
+    expect(hoyGuatemala(new Date('2026-12-15T07:00:00Z'))).toBe('2026-12-15');
+  });
+});
+
+describe('NotasEntradaService.facturar', () => {
+  const usuario = { id: 'u' } as Usuario;
+  const datos = { numeroFactura: ' A1B2-123456 ', fechaFactura: '2026-12-01' };
+  const crear = (estado: EstadoNotaEntrada, afectadas = 1) => {
+    const repo = {
+      findOne: vi.fn().mockResolvedValue({ id: 'n1', numeroPedido: '0112697063', estado }),
+      update: vi.fn().mockResolvedValue({ affected: afectadas }),
+    };
+    const service = new NotasEntradaService(
+      repo as unknown as Repository<NotaEntrada>,
+      {} as ProductosService,
+      {} as BancosService,
+    );
+    return { repo, service };
+  };
+
+  it('guarda la factura solo si está liberado y sin facturar', async () => {
+    const { repo, service } = crear(EstadoNotaEntrada.LIBERADO);
+    await service.facturar('n1', datos, usuario);
+    const [where, cambios] = repo.update.mock.calls[0];
+    expect(where.estado).toBe('liberado');
+    expect(where.facturadoEn).toBeDefined();
+    expect(cambios).toMatchObject({
+      facturaNumero: 'A1B2-123456',
+      facturaFecha: '2026-12-01',
+      facturaObservaciones: null,
+      facturadoPor: { id: 'u' },
+    });
+  });
+
+  it('no factura un pedido pendiente', async () => {
+    const { repo, service } = crear(EstadoNotaEntrada.PENDIENTE);
+    await expect(service.facturar('n1', datos, usuario)).rejects.toThrow(/libéralo/);
+    expect(repo.update).not.toHaveBeenCalled();
+  });
+
+  it('avisa si otra persona ya lo facturó', async () => {
+    const { service } = crear(EstadoNotaEntrada.LIBERADO, 0);
+    await expect(service.facturar('n1', datos, usuario)).rejects.toThrow(/ya está facturado/);
+  });
+
+  it('rechaza fechas imposibles o futuras', async () => {
+    const { service } = crear(EstadoNotaEntrada.LIBERADO);
+    await expect(service.facturar('n1', { ...datos, fechaFactura: '2026-02-30' }, usuario)).rejects.toThrow(/no es válida/);
+    await expect(service.facturar('n1', { ...datos, fechaFactura: '2999-01-01' }, usuario)).rejects.toThrow(/futura/);
+  });
+});
+
+describe('NotaEntradaPolicy (facturación)', () => {
+  const policy = new NotaEntradaPolicy();
+  const con = (rol: RolUsuario) => ({ rol }) as Usuario;
+
+  it('secretaria y admin facturan; solo admin deshace', () => {
+    expect(policy.facturar(con(RolUsuario.SECRETARIA))).toBe(true);
+    expect(policy.facturar(con(RolUsuario.CAJA))).toBe(false);
+    expect(policy.deshacerFactura(con(RolUsuario.SECRETARIA))).toBe(false);
+    expect(policy.deshacerFactura(con(RolUsuario.ADMIN))).toBe(true);
   });
 });

@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). **El total se descuenta del banco elegido** (si no alcanza, no se registra); al editar un pedido pendiente se ajusta la diferencia y al eliminarlo el dinero regresa al banco. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.**
+Registran los pedidos hechos a Cementos Progreso: número de pedido, lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). **El total se descuenta del banco elegido** (si no alcanza, no se registra); al editar un pedido pendiente se ajusta la diferencia y al eliminarlo el dinero regresa al banco. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturación** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** (se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
@@ -84,6 +84,8 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/notas-entrada`  | Registrar nota de entrada (secretaria, admin) |
 | PATCH  | `/api/notas-entrada/:id` | Corregir una nota pendiente (secretaria, admin) |
 | POST   | `/api/notas-entrada/:id/liberar` | Liberar pedido: el piloto ya lo recogió (admin) |
+| POST   | `/api/notas-entrada/:id/facturar` | Marcar un pedido liberado como facturado: número y fecha de factura (admin, secretaria) |
+| DELETE | `/api/notas-entrada/:id/factura`  | Quitar la factura marcada por error (admin) |
 | DELETE | `/api/notas-entrada/:id` | Eliminar una nota pendiente (admin) |
 | GET    | `/api/categorias`     | Listar categorías con su total de materia prima |
 | POST   | `/api/categorias`     | Crear categoría (admin, secretaria) |

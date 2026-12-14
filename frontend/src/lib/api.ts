@@ -87,6 +87,8 @@ export interface FiltroNotas {
   estado?: EstadoNotaEntrada;
   formaPago?: FormaPago;
   numeroPedido?: string;
+  /** "si": solo facturados; "no": solo sin facturar. */
+  facturado?: "si" | "no";
 }
 
 type UsuarioResumen = Pick<Usuario, "id" | "nombre" | "email" | "rol">;
@@ -115,6 +117,12 @@ export interface NotaEntrada {
   registradoPor: UsuarioResumen | null;
   liberadoEn: string | null;
   liberadoPor: UsuarioResumen | null;
+  facturaNumero: string | null;
+  /** AAAA-MM-DD */
+  facturaFecha: string | null;
+  facturaObservaciones: string | null;
+  facturadoEn: string | null;
+  facturadoPor: UsuarioResumen | null;
   creadoEn: string;
 }
 
@@ -133,6 +141,13 @@ export interface NuevaNotaEntrada {
   bancoId: string;
   cuenta: string;
   autorizacion: string;
+}
+
+export interface DatosFactura {
+  numeroFactura: string;
+  /** AAAA-MM-DD */
+  fechaFactura: string;
+  observaciones?: string;
 }
 
 export class ApiError extends Error {
@@ -228,6 +243,13 @@ export const notasEntradaApi = {
     }),
   liberar: (id: string) =>
     request<NotaEntrada>(`/notas-entrada/${id}/liberar`, { method: "POST" }),
+  facturar: (id: string, data: DatosFactura) =>
+    request<NotaEntrada>(`/notas-entrada/${id}/facturar`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  deshacerFactura: (id: string) =>
+    request<NotaEntrada>(`/notas-entrada/${id}/factura`, { method: "DELETE" }),
   eliminar: (id: string) =>
     request<void>(`/notas-entrada/${id}`, { method: "DELETE" }),
 };

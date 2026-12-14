@@ -98,6 +98,24 @@ export class NotaEntrada {
   @JoinColumn({ name: 'liberado_por_id' })
   liberadoPor: Usuario | null;
 
+  /** Factura de Cementos Progreso. Vacío mientras el pedido no está facturado. */
+  @Column({ name: 'factura_numero', type: 'varchar', length: 60, nullable: true })
+  facturaNumero: string | null;
+
+  @Column({ name: 'factura_fecha', type: 'date', nullable: true })
+  facturaFecha: string | null;
+
+  @Column({ name: 'factura_observaciones', type: 'varchar', length: 300, nullable: true })
+  facturaObservaciones: string | null;
+
+  /** Cuándo se marcó como facturado; si tiene valor, el pedido está facturado. */
+  @Column({ name: 'facturado_en', type: 'timestamptz', nullable: true })
+  facturadoEn: Date | null;
+
+  @ManyToOne(() => Usuario, { nullable: true, eager: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'facturado_por_id' })
+  facturadoPor: Usuario | null;
+
   @CreateDateColumn({ name: 'creado_en', type: 'timestamptz' })
   creadoEn: Date;
 

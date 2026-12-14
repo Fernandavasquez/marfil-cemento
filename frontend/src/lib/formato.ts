@@ -24,3 +24,11 @@ const fechaHora = new Intl.DateTimeFormat("es-GT", {
 });
 
 export const formatoFecha = (iso: string) => fechaHora.format(new Date(iso));
+
+const dia = new Intl.DateTimeFormat("es-GT", { dateStyle: "medium", timeZone: "UTC" });
+
+/** "2026-12-01" → "1 dic 2026". Para fechas sin hora (no cambia de día por la zona horaria). */
+export const formatoDia = (fecha: string) => dia.format(new Date(`${fecha}T00:00:00Z`));
+
+/** Hoy en la computadora del usuario, AAAA-MM-DD (para campos de fecha). */
+export const hoyLocal = () => new Date().toLocaleDateString("en-CA");

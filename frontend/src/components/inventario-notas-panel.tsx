@@ -4,7 +4,6 @@ import { useEffect, useState } from "react";
 import {
   FORMAS_PAGO,
   notasEntradaApi,
-  type EstadoNotaEntrada,
   type FiltroNotas,
   type FormaPago,
   type NotaEntrada,
@@ -13,16 +12,26 @@ import { formatoQuetzales } from "@/lib/formato";
 import { NotasTabla } from "./notas-tabla";
 
 type Todos = "todos";
+/** Pendiente → Liberado (por facturar) → Facturado. */
+type Etapa = "pendiente" | "por_facturar" | "facturado";
 
-const ESTADOS: { valor: EstadoNotaEntrada | Todos; texto: string }[] = [
+const ESTADOS: { valor: Etapa | Todos; texto: string }[] = [
   { valor: "todos", texto: "Todos los estados" },
   { valor: "pendiente", texto: "Pendientes" },
-  { valor: "liberado", texto: "Liberados" },
+  { valor: "por_facturar", texto: "Liberados por facturar" },
+  { valor: "facturado", texto: "Facturados" },
 ];
+
+const FILTRO_ETAPA: Record<Etapa | Todos, FiltroNotas> = {
+  todos: {},
+  pendiente: { estado: "pendiente" },
+  por_facturar: { estado: "liberado", facturado: "no" },
+  facturado: { facturado: "si" },
+};
 
 export function InventarioNotasPanel() {
   const [notas, setNotas] = useState<NotaEntrada[]>([]);
-  const [estado, setEstado] = useState<EstadoNotaEntrada | Todos>("todos");
+  const [estado, setEstado] = useState<Etapa | Todos>("todos");
   const [formaPago, setFormaPago] = useState<FormaPago | Todos>("todos");
   const [busqueda, setBusqueda] = useState("");
   const [cargando, setCargando] = useState(true);
@@ -31,7 +40,7 @@ export function InventarioNotasPanel() {
   // Busca mientras se escribe, esperando 300 ms entre teclas.
   useEffect(() => {
     const filtro: FiltroNotas = {
-      estado: estado === "todos" ? undefined : estado,
+      ...FILTRO_ETAPA[estado],
       formaPago: formaPago === "todos" ? undefined : formaPago,
       numeroPedido: busqueda.trim() || undefined,
     };
@@ -59,7 +68,8 @@ export function InventarioNotasPanel() {
   }, [estado, formaPago, busqueda]);
 
   const pendientes = notas.filter((n) => n.estado === "pendiente");
-  const liberados = notas.length - pendientes.length;
+  const facturados = notas.filter((n) => n.facturadoEn).length;
+  const porFacturar = notas.length - pendientes.length - facturados;
   const total = notas.reduce((suma, n) => suma + n.total, 0);
   const totalPendiente = pendientes.reduce((suma, n) => suma + n.total, 0);
   const sacos = notas.reduce((suma, n) => suma + n.lineas.reduce((s, l) => s + l.cantidad, 0), 0);
@@ -78,7 +88,7 @@ export function InventarioNotasPanel() {
   return (
     <div className="flex flex-col gap-6">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tarjeta("Pedidos", notas.length.toLocaleString("es-GT"), `${pendientes.length} pendientes · ${liberados} liberados`)}
+        {tarjeta("Pedidos", notas.length.toLocaleString("es-GT"), `${pendientes.length} pendientes · ${porFacturar} por facturar · ${facturados} facturados`)}
         {tarjeta("Cantidad", sacos.toLocaleString("es-GT"), "unidades en los pedidos")}
         {tarjeta("Monto total", formatoQuetzales(total))}
         {tarjeta("Pendiente de recoger", formatoQuetzales(totalPendiente))}
@@ -98,7 +108,7 @@ export function InventarioNotasPanel() {
         </label>
         <label className="flex flex-col gap-1 text-xs font-medium text-stone-600">
           Estado
-          <select value={estado} onChange={(e) => setEstado(e.target.value as EstadoNotaEntrada | Todos)} className={input}>
+          <select value={estado} onChange={(e) => setEstado(e.target.value as Etapa | Todos)} className={input}>
             {ESTADOS.map((f) => (
               <option key={f.valor} value={f.valor}>
                 {f.texto}

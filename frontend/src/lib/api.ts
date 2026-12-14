@@ -227,6 +227,7 @@ export const usuariosApi = {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+  eliminar: (id: string) => request<void>(`/usuarios/${id}`, { method: "DELETE" }),
 };
 
 export const notasEntradaApi = {

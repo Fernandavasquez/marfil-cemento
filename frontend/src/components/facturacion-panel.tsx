@@ -1,10 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { FORMAS_PAGO, notasEntradaApi, type FormaPago, type NotaEntrada } from "@/lib/api";
+import { FORMAS_PAGO, notasEntradaApi, textoFormaPago, type FormaPago, type NotaEntrada } from "@/lib/api";
+import { reporteNotas } from "@/lib/reportes";
 import { formatoQuetzales } from "@/lib/formato";
 import { useConfirmar } from "./confirmar-dialogo";
 import { FacturarDialogo } from "./facturar-dialogo";
+import { ExportarBoton } from "./exportar-boton";
 import { NotasTabla } from "./notas-tabla";
 import { useUsuario } from "./sesion";
 
@@ -180,6 +182,17 @@ export function FacturacionPanel() {
             <span className="font-semibold text-stone-900">{formatoQuetzales(total)}</span>
             {vista === "no" && " por facturar"}
           </p>
+          <div className="ml-auto">
+            <ExportarBoton
+              cantidad={notas.length}
+              reporte={() =>
+                reporteNotas(notas, vista === "no" ? "Pedidos por facturar" : "Pedidos facturados", vista === "no" ? "por-facturar" : "facturados", [
+                  ...(formaPago !== "todos" ? [`Forma de pago: ${textoFormaPago(formaPago)}`] : []),
+                  ...(busqueda.trim() ? [`Pedido: ${busqueda.trim()}`] : []),
+                ])
+              }
+            />
+          </div>
         </div>
       </section>
 

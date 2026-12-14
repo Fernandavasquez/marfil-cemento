@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { EMPRESA } from "@/lib/empresa";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -13,8 +14,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Marfil Cemento",
-  description: "Compra, venta e inventario de productos de cemento",
+  title: EMPRESA,
+  description: "Compra, venta e inventario de cemento y materiales de construcción",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

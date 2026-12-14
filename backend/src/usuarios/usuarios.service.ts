@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   Logger,
@@ -75,6 +76,33 @@ export class UsuariosService implements OnApplicationBootstrap {
     if (password) usuario.passwordHash = await this.passwordHasher.hash(password);
     await this.guardar(usuario);
     return this.findOne(id);
+  }
+
+  /**
+   * Elimina un usuario sin movimientos. No se puede eliminar uno mismo ni al último
+   * administrador activo; si ya registró, liberó o facturó pedidos, hay que desactivarlo
+   * para no perder quién hizo cada cosa.
+   */
+  async remove(id: string, actual: Usuario): Promise<void> {
+    const usuario = await this.findOne(id);
+    if (usuario.id === actual.id) {
+      throw new BadRequestException('No puedes eliminar tu propio usuario');
+    }
+    if (usuario.rol === RolUsuario.ADMIN && usuario.activo) {
+      const admins = await this.usuariosRepo.countBy({ rol: RolUsuario.ADMIN, activo: true });
+      if (admins <= 1) throw new ConflictException('No se puede eliminar al último administrador');
+    }
+    const [{ total }] = (await this.usuariosRepo.query(
+      `SELECT COUNT(*)::int AS total FROM notas_entrada
+       WHERE registrado_por_id = $1 OR liberado_por_id = $1 OR facturado_por_id = $1`,
+      [id],
+    )) as { total: number }[];
+    if (total > 0) {
+      throw new ConflictException(
+        `No se puede eliminar a ${usuario.nombre}: tiene ${total} pedido${total === 1 ? '' : 's'} registrados, liberados o facturados. Desactívalo en su lugar.`,
+      );
+    }
+    await this.usuariosRepo.delete({ id });
   }
 
   /** El usuario con su hash, solo para verificar credenciales. */

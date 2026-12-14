@@ -14,6 +14,8 @@ import {
 import { formatoQuetzales } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
 import { useConfirmar } from "./confirmar-dialogo";
+import { ExportarBoton } from "./exportar-boton";
+import { reporteMateriaPrima } from "@/lib/reportes";
 import { useUsuario } from "./sesion";
 
 interface Formulario {
@@ -343,6 +345,16 @@ export function MateriaPrimaPanel() {
           <p className="ml-auto pb-2 text-sm text-stone-600">
             {visibles.length} de {productos.length}
           </p>
+          <ExportarBoton
+            cantidad={visibles.length}
+            reporte={() =>
+              reporteMateriaPrima(visibles, [
+                ...(busqueda.trim() ? [`Búsqueda: "${busqueda.trim()}"`] : []),
+                ...(categoria !== "todas" ? [`Categoría: ${categorias.find((c) => c.id === categoria)?.nombre ?? ""}`] : []),
+                verInactivas ? "Incluye desactivadas" : "Solo activas",
+              ])
+            }
+          />
         </div>
 
         <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">

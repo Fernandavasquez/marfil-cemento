@@ -4,13 +4,16 @@ import { useCallback, useEffect, useState } from "react";
 import {
   FORMAS_PAGO,
   notasEntradaApi,
+  textoFormaPago,
   type EstadoNotaEntrada,
   type FormaPago,
   type NotaEntrada,
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
 import { useConfirmar } from "./confirmar-dialogo";
+import { ExportarBoton } from "./exportar-boton";
 import { NotasTabla } from "./notas-tabla";
+import { reporteNotas } from "@/lib/reportes";
 
 const VISTAS: { valor: EstadoNotaEntrada; texto: string }[] = [
   { valor: "pendiente", texto: "Pendientes" },
@@ -170,6 +173,17 @@ export function LiberarPedidosPanel() {
             {notas.length} pedido{notas.length === 1 ? "" : "s"} ·{" "}
             <span className="font-semibold text-stone-900">{formatoQuetzales(total)}</span>
           </p>
+          <div className="ml-auto">
+            <ExportarBoton
+              cantidad={notas.length}
+              reporte={() =>
+                reporteNotas(notas, vista === "pendiente" ? "Pedidos pendientes de liberar" : "Pedidos liberados", vista === "pendiente" ? "pedidos-pendientes" : "pedidos-liberados", [
+                  ...(formaPago !== "todos" ? [`Forma de pago: ${textoFormaPago(formaPago)}`] : []),
+                  ...(busqueda.trim() ? [`Pedido: ${busqueda.trim()}`] : []),
+                ])
+              }
+            />
+          </div>
         </div>
       </section>
 

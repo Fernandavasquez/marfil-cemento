@@ -4,6 +4,8 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useState, type ReactNode } from "react";
 import { authApi, type RolUsuario } from "@/lib/api";
+import { EMPRESA } from "@/lib/empresa";
+import { LogoEmpresa } from "./logo-empresa";
 import { useUsuario } from "./sesion";
 
 interface Opcion {
@@ -117,7 +119,10 @@ export function AppSidebar() {
     <>
       {/* Barra superior solo en pantallas pequeñas */}
       <div className="sticky top-0 z-30 flex items-center justify-between bg-stone-900 px-4 py-3 text-white md:hidden">
-        <span className="font-semibold tracking-tight">Marfil Cemento</span>
+        <span className="flex items-center gap-2 font-semibold tracking-tight">
+          <LogoEmpresa className="h-8 w-auto rounded bg-white p-0.5" />
+          {EMPRESA}
+        </span>
         <button
           onClick={() => setAbierto(true)}
           aria-label="Abrir menú"
@@ -140,9 +145,10 @@ export function AppSidebar() {
           abierto ? "translate-x-0" : "-translate-x-full"
         }`}
       >
-        <div className="flex items-center justify-between px-5 py-5">
-          <Link href="/" onClick={() => setAbierto(false)} className="text-lg font-semibold tracking-tight">
-            Marfil Cemento
+        <div className="flex items-start justify-between gap-2 px-5 py-5">
+          <Link href="/" onClick={() => setAbierto(false)} className="flex min-w-0 flex-1 flex-col gap-3">
+            <LogoEmpresa className="w-full rounded-lg bg-white p-2" />
+            <span className="text-base leading-tight font-semibold tracking-tight">{EMPRESA}</span>
           </Link>
           <button
             onClick={() => setAbierto(false)}

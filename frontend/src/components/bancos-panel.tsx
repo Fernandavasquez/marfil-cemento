@@ -5,6 +5,8 @@ import { bancosApi, type Banco } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
 import { useConfirmar } from "./confirmar-dialogo";
+import { ExportarBoton } from "./exportar-boton";
+import { reporteBancos } from "@/lib/reportes";
 import { useUsuario } from "./sesion";
 
 export function BancosPanel() {
@@ -179,6 +181,9 @@ export function BancosPanel() {
           <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
         )}
 
+        <div className="flex justify-end">
+          <ExportarBoton cantidad={bancos.length} reporte={() => reporteBancos(bancos)} />
+        </div>
         <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">

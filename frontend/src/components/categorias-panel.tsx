@@ -3,6 +3,8 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { categoriasApi, type Categoria } from "@/lib/api";
 import { useConfirmar } from "./confirmar-dialogo";
+import { ExportarBoton } from "./exportar-boton";
+import { reporteCategorias } from "@/lib/reportes";
 import { useUsuario } from "./sesion";
 
 export function CategoriasPanel() {
@@ -181,6 +183,9 @@ export function CategoriasPanel() {
           <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
         )}
 
+        <div className="flex justify-end">
+          <ExportarBoton cantidad={categorias.length} reporte={() => reporteCategorias(categorias)} />
+        </div>
         <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">

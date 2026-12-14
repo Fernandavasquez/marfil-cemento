@@ -4,12 +4,15 @@ import { useEffect, useState } from "react";
 import {
   FORMAS_PAGO,
   notasEntradaApi,
+  textoFormaPago,
   type FiltroNotas,
   type FormaPago,
   type NotaEntrada,
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
+import { ExportarBoton } from "./exportar-boton";
 import { NotasTabla } from "./notas-tabla";
+import { reporteNotas } from "@/lib/reportes";
 
 type Todos = "todos";
 /** Pendiente → Liberado (por facturar) → Facturado. */
@@ -127,6 +130,18 @@ export function InventarioNotasPanel() {
             ))}
           </select>
         </label>
+        <div className="ml-auto">
+          <ExportarBoton
+            cantidad={notas.length}
+            reporte={() =>
+              reporteNotas(notas, "Inventario de notas de entrada", "inventario-notas", [
+                ...(estado !== "todos" ? [`Estado: ${ESTADOS.find((e) => e.valor === estado)?.texto}`] : []),
+                ...(formaPago !== "todos" ? [`Forma de pago: ${textoFormaPago(formaPago)}`] : []),
+                ...(busqueda.trim() ? [`Pedido: ${busqueda.trim()}`] : []),
+              ])
+            }
+          />
+        </div>
       </section>
 
       {error && (

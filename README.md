@@ -80,6 +80,7 @@ Los montos están en quetzales (GTQ).
 | GET    | `/api/usuarios`       | Listar usuarios (admin) |
 | POST   | `/api/usuarios`       | Crear usuario (admin) |
 | PATCH  | `/api/usuarios/:id`   | Editar / desactivar usuario (admin) |
+| DELETE | `/api/usuarios/:id`   | Eliminar usuario sin pedidos; no a sí mismo ni al último admin (admin) |
 | GET    | `/api/notas-entrada?estado=pendiente&formaPago=abasto&numeroPedido=0112` | Listar pedidos con filtros opcionales (todos menos vendedor) |
 | POST   | `/api/notas-entrada`  | Registrar nota de entrada (secretaria, admin) |
 | PATCH  | `/api/notas-entrada/:id` | Corregir una nota pendiente (secretaria, admin) |
@@ -116,3 +117,11 @@ Si corres la colección varias veces seguidas, el límite de 5 logins por minuto
 ## Notas
 
 - `DB_SYNC=true` hace que TypeORM cree las tablas a partir de las entidades. Es solo para desarrollo; antes de producción se cambiará por migraciones.
+
+## Exportar a Excel y PDF
+
+Materia prima, Categorías, Bancos, Inventario de notas, Liberar pedidos y Facturación tienen un botón **Exportar** que descarga lo que se ve en pantalla (con sus filtros) como Excel o PDF. El archivo se arma en el navegador (ExcelJS y jsPDF).
+
+- **Excel**: montos como números con formato Q, totales y autofiltro; en las notas, una fila por materia prima.
+- **PDF**: hoja horizontal con encabezado, filtros usados, totales y número de página.
+- **Logo**: si existe `frontend/public/logo.png` (o JPG con ese nombre), aparece en el encabezado de ambos. Los márgenes blancos se recortan solos. Después de cambiarlo, reconstruye el frontend: `docker compose up -d --build frontend`.

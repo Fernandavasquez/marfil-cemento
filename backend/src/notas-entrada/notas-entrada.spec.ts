@@ -4,6 +4,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { Repository } from 'typeorm';
 import type { ProductosService } from '../productos/productos.service.js';
+import type { BancosService } from '../bancos/bancos.service.js';
 import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import { EstadoNotaEntrada, FormaPago, type NotaEntrada } from './entities/nota-entrada.entity.js';
 import { calcularSubtotal, calcularTotal, NotasEntradaService } from './notas-entrada.service.js';
@@ -37,26 +38,55 @@ describe('NotasEntradaService.create (varias materias primas)', () => {
     numeroPedido: '0112697063',
     lugarEntrega: 'RECOGE SN GABRIEL',
     formaPago: FormaPago.ABASTO,
-    banco: 'BI',
+    bancoId: 'banco-bi',
     cuenta: 'ABASTO CEMPRO',
     autorizacion: '300072',
   };
 
   const crear = () => {
+    const manager = {} as { getRepository: () => unknown };
     const repo = {
       create: vi.fn((datos: object) => datos),
       save: vi.fn(async (nota: object) => ({ ...nota, id: 'n1' })),
       findOne: vi.fn(async () => ({ id: 'n1' })),
+      manager: { transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)) },
     };
+    manager.getRepository = () => repo;
     const productos = {
       findOne: vi.fn(async (id: string) => [cemento, cal, arena].find((p) => p.id === id)!),
+    };
+    const bancos = {
+      descontar: vi.fn(async () => ({ id: 'banco-bi', nombre: 'BI' })),
     };
     const service = new NotasEntradaService(
       repo as unknown as Repository<NotaEntrada>,
       productos as unknown as ProductosService,
+      bancos as unknown as BancosService,
     );
-    return { repo, service };
+    return { repo, bancos, manager, service };
   };
+
+  it('descuenta el total del banco dentro de la misma transacción', async () => {
+    const { repo, bancos, manager, service } = crear();
+    await service.create(
+      { ...base, lineas: [{ productoId: 'a', cantidad: 630, precioUnitario: 74.48 }] },
+      usuario,
+    );
+    expect(bancos.descontar).toHaveBeenCalledWith(manager, 'banco-bi', 46922.4);
+    expect(repo.save.mock.calls[0][0]).toMatchObject({ banco: 'BI', bancoId: 'banco-bi' });
+  });
+
+  it('si el banco no alcanza, no guarda el pedido', async () => {
+    const { repo, bancos, service } = crear();
+    bancos.descontar.mockRejectedValueOnce(new Error('Saldo insuficiente en BI'));
+    await expect(
+      service.create(
+        { ...base, lineas: [{ productoId: 'a', cantidad: 1, precioUnitario: 1 }] },
+        usuario,
+      ),
+    ).rejects.toThrow(/Saldo insuficiente/);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
 
   it('guarda cada línea con su subtotal y el total del pedido', async () => {
     const { repo, service } = crear();
@@ -128,6 +158,7 @@ describe('NotasEntradaService.findAll (filtros)', () => {
     const service = new NotasEntradaService(
       repo as unknown as Repository<NotaEntrada>,
       {} as ProductosService,
+      {} as BancosService,
     );
     return { repo, service };
   };
@@ -163,7 +194,7 @@ describe('CreateNotaEntradaDto', () => {
     ],
     lugarEntrega: 'RECOGE SN GABRIEL/QUETZALTENAN',
     formaPago: 'abasto',
-    banco: 'BI',
+    bancoId: '0d6f2c1e-4b8a-4c3d-9e7f-2a1b3c4d5e6f',
     cuenta: 'ABASTO CEMPRO 000-007927-7',
     autorizacion: '300072REQ0005371',
   };

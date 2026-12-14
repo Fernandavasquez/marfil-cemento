@@ -52,6 +52,18 @@
     {
       "key": "nombreRepetido",
       "value": ""
+    },
+    {
+      "key": "bancoNombre",
+      "value": ""
+    },
+    {
+      "key": "bancoId",
+      "value": ""
+    },
+    {
+      "key": "notaBancoId",
+      "value": ""
     }
   ],
   "item": [
@@ -370,6 +382,173 @@
       ]
     },
     {
+      "name": "Bancos",
+      "item": [
+        {
+          "name": "Agregar banco",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.collectionVariables.set('bancoNombre', 'Banco prueba ' + Date.now());"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "const b = pm.response.json();",
+                  "pm.test('Guarda nombre y cantidad', () => { pm.expect(b.nombre).to.eql(pm.collectionVariables.get('bancoNombre')); pm.expect(b.cantidad).to.eql(15000.5); });",
+                  "pm.collectionVariables.set('bancoId', b.id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bancos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{bancoNombre}}\",\n  \"cantidad\": 15000.5\n}"
+            }
+          }
+        },
+        {
+          "name": "Banco repetido (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bancos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"{{bancoNombre}}\",\n  \"cantidad\": 0\n}"
+            }
+          }
+        },
+        {
+          "name": "Cantidad negativa (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bancos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Otro banco\",\n  \"cantidad\": -5\n}"
+            }
+          }
+        },
+        {
+          "name": "Actualizar cantidad",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cambia la cantidad', () => pm.expect(pm.response.json().cantidad).to.eql(20000));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bancos/{{bancoId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cantidad\": 20000\n}"
+            }
+          }
+        },
+        {
+          "name": "Listar bancos",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Incluye el banco creado', () => pm.expect(pm.response.json().some((b) => b.id === pm.collectionVariables.get('bancoId'))).to.be.true);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bancos"
+          }
+        },
+        {
+          "name": "Eliminar banco",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 204', () => pm.response.to.have.status(204));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/bancos/{{bancoId}}"
+          }
+        }
+      ]
+    },
+    {
       "name": "Materia prima",
       "item": [
         {
@@ -580,6 +759,35 @@
           }
         },
         {
+          "name": "Crear banco para la nota",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 201', () => pm.response.to.have.status(201));",
+                  "pm.collectionVariables.set('notaBancoId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bancos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Banco notas {{$timestamp}}\",\n  \"cantidad\": 100000\n}"
+            }
+          }
+        },
+        {
           "name": "Registrar nota de entrada",
           "event": [
             {
@@ -604,7 +812,8 @@
                   "pm.test('Proveedor por defecto', () => pm.expect(n.proveedor).to.eql('Cementos Progreso'));",
                   "pm.test('Guarda quién la registró', () => pm.expect(n.registradoPor.email).to.eql(pm.collectionVariables.get('adminEmail')));",
                   "pm.test('Guarda forma de pago y cuenta', () => { pm.expect(n.formaPago).to.eql('abasto'); pm.expect(n.cuenta).to.eql('ABASTO CEMPRO 000-007927-7'); });",
-                  "pm.collectionVariables.set('notaId', n.id);"
+                  "pm.collectionVariables.set('notaId', n.id);",
+                  "pm.test('Guarda el banco del pago', () => pm.expect(n.bancoId).to.eql(pm.collectionVariables.get('notaBancoId')));"
                 ]
               }
             }
@@ -620,7 +829,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
             }
           }
         },
@@ -648,7 +857,55 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Banco descontado",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Descontó solo el pedido registrado', () => pm.expect(pm.response.json().cantidad).to.eql(53077.6));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/bancos/{{notaBancoId}}"
+          }
+        },
+        {
+          "name": "Saldo insuficiente (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Explica el saldo', () => pm.expect(String(pm.response.json().message)).to.match(/Saldo insuficiente/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}8\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 10000,\n      \"precioUnitario\": 100\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },
@@ -676,7 +933,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },
@@ -705,7 +962,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    },\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    },\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },
@@ -946,6 +1203,52 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"Arena\",\n  \"categoriaId\": \"{{categoriaId}}\",\n  \"precioCompra\": 1,\n  \"precioVenta\": 2\n}"
+            }
+          }
+        },
+        {
+          "name": "Banco con notas no se elimina (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/bancos/{{notaBancoId}}"
+          }
+        },
+        {
+          "name": "Desactivar banco de prueba",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bancos/{{notaBancoId}}",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"activo\": false\n}"
             }
           }
         }

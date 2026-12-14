@@ -5,7 +5,8 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { ILike, QueryFailedError, Repository, type FindOptionsWhere } from 'typeorm';
+import { EntityManager, ILike, QueryFailedError, Repository, type FindOptionsWhere } from 'typeorm';
+import { BancosService } from '../bancos/bancos.service.js';
 import { ProductosService } from '../productos/productos.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
@@ -38,19 +39,28 @@ export class NotasEntradaService {
     @InjectRepository(NotaEntrada)
     private readonly notasRepo: Repository<NotaEntrada>,
     private readonly productos: ProductosService,
+    private readonly bancos: BancosService,
   ) {}
 
+  /** Registra el pedido y descuenta su total del banco, todo en una transacción. */
   async create(dto: CreateNotaEntradaDto, usuario: Usuario): Promise<NotaEntrada> {
-    const { lineas, ...datos } = dto;
+    const { lineas, bancoId, ...datos } = dto;
     const nuevas = await this.armarLineas(lineas);
-    const nota = this.notasRepo.create({
-      ...datos,
-      lineas: nuevas,
-      total: calcularTotal(nuevas.map((l) => l.subtotal)),
-      registradoPor: usuario,
+    const total = calcularTotal(nuevas.map((l) => l.subtotal));
+    const id = await this.notasRepo.manager.transaction(async (manager) => {
+      const banco = await this.bancos.descontar(manager, bancoId, total);
+      const repo = manager.getRepository(NotaEntrada);
+      const nota = repo.create({
+        ...datos,
+        banco: banco.nombre,
+        bancoId,
+        lineas: nuevas,
+        total,
+        registradoPor: usuario,
+      });
+      return (await this.guardar(nota, repo)).id;
     });
-    const guardada = await this.guardar(nota);
-    return this.findOne(guardada.id);
+    return this.findOne(id);
   }
 
   findAll({ estado, formaPago, numeroPedido }: FiltroNotasDto = {}): Promise<NotaEntrada[]> {
@@ -75,24 +85,42 @@ export class NotasEntradaService {
     return nota;
   }
 
+  /**
+   * Edita un pedido pendiente. Si cambian las líneas o el banco, devuelve el pago
+   * anterior y descuenta el nuevo; las líneas se reemplazan todas. O cambia todo o nada.
+   */
   async update(id: string, dto: UpdateNotaEntradaDto): Promise<NotaEntrada> {
-    const nota = await this.findOne(id);
-    this.exigirPendiente(nota, 'editar');
-    const { lineas, ...datos } = dto;
-    this.notasRepo.merge(nota, datos);
-    if (!lineas) {
-      await this.guardar(nota);
-      return this.findOne(id);
-    }
+    const actual = await this.findOne(id);
+    this.exigirPendiente(actual, 'editar');
+    const { lineas, bancoId, ...datos } = dto;
     // Las materias primas que ya estaban en el pedido se aceptan aunque luego se desactivaran.
-    const yaEnPedido = new Set(nota.lineas.map((l) => l.producto.id));
-    const nuevas = await this.armarLineas(lineas, yaEnPedido);
-    nota.total = calcularTotal(nuevas.map((l) => l.subtotal));
-    // Reemplaza todas las líneas en una transacción: o cambia todo o nada.
+    const yaEnPedido = new Set(actual.lineas.map((l) => l.producto.id));
+    const nuevas = lineas ? await this.armarLineas(lineas, yaEnPedido) : null;
+
     await this.notasRepo.manager.transaction(async (manager) => {
-      await manager.delete(NotaEntradaLinea, { nota: { id } });
-      const { lineas: _anteriores, ...sinLineas } = nota;
-      await this.guardar({ ...sinLineas, lineas: nuevas } as NotaEntrada, manager.getRepository(NotaEntrada));
+      const nota = await this.bloquear(manager, id, 'editar');
+      const totalAnterior = nota.total;
+      const bancoAnterior = nota.bancoId;
+      const total = nuevas ? calcularTotal(nuevas.map((l) => l.subtotal)) : totalAnterior;
+      const bancoNuevo = bancoId ?? bancoAnterior;
+      let nombreBanco = nota.banco;
+      if (bancoNuevo !== bancoAnterior || total !== totalAnterior) {
+        if (bancoAnterior) await this.bancos.devolver(manager, bancoAnterior, totalAnterior);
+        if (bancoNuevo) {
+          const banco = await this.bancos.descontar(
+            manager,
+            bancoNuevo,
+            total,
+            bancoNuevo === bancoAnterior,
+          );
+          nombreBanco = banco.nombre;
+        }
+      }
+      if (nuevas) await manager.delete(NotaEntradaLinea, { nota: { id } });
+      const repo = manager.getRepository(NotaEntrada);
+      repo.merge(nota, datos, { total, bancoId: bancoNuevo, banco: nombreBanco });
+      if (nuevas) nota.lineas = nuevas;
+      await this.guardar(nota, repo);
     });
     return this.findOne(id);
   }
@@ -115,10 +143,25 @@ export class NotasEntradaService {
     return this.findOne(id);
   }
 
+  /** Elimina un pedido pendiente y devuelve su pago al banco. */
   async remove(id: string): Promise<void> {
-    const nota = await this.findOne(id);
-    this.exigirPendiente(nota, 'eliminar');
-    await this.notasRepo.remove(nota);
+    await this.notasRepo.manager.transaction(async (manager) => {
+      const nota = await this.bloquear(manager, id, 'eliminar');
+      await manager.delete(NotaEntrada, { id });
+      if (nota.bancoId) await this.bancos.devolver(manager, nota.bancoId, nota.total);
+    });
+  }
+
+  /** Lee la nota bloqueando su fila hasta el fin de la transacción, y exige que esté pendiente. */
+  private async bloquear(manager: EntityManager, id: string, accion: string): Promise<NotaEntrada> {
+    const nota = await manager.findOne(NotaEntrada, {
+      where: { id },
+      lock: { mode: 'pessimistic_write' },
+      loadEagerRelations: false,
+    });
+    if (!nota) throw new NotFoundException(`Nota de entrada ${id} no encontrada`);
+    this.exigirPendiente(nota, accion);
+    return nota;
   }
 
   /** Valida las líneas (materia prima existente, activa y sin repetir) y calcula subtotales. */

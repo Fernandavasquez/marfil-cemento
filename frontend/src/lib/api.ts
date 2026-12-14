@@ -129,7 +129,8 @@ export interface NuevaNotaEntrada {
   lineas: NuevaLineaNotaEntrada[];
   lugarEntrega: string;
   formaPago: FormaPago;
-  banco: string;
+  /** Banco del que se paga: se le descuenta el total del pedido. */
+  bancoId: string;
   cuenta: string;
   autorizacion: string;
 }
@@ -245,4 +246,32 @@ export const categoriasApi = {
     }),
   eliminar: (id: string) =>
     request<void>(`/categorias/${id}`, { method: "DELETE" }),
+};
+
+export interface Banco {
+  id: string;
+  nombre: string;
+  /** Dinero en el banco, en quetzales. */
+  cantidad: number;
+  activo: boolean;
+}
+
+export interface DatosBanco {
+  nombre: string;
+  cantidad: number;
+}
+
+export const bancosApi = {
+  listar: () => request<Banco[]>("/bancos"),
+  crear: (data: DatosBanco) =>
+    request<Banco>("/bancos", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  actualizar: (id: string, data: Partial<DatosBanco> & { activo?: boolean }) =>
+    request<Banco>(`/bancos/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  eliminar: (id: string) => request<void>(`/bancos/${id}`, { method: "DELETE" }),
 };

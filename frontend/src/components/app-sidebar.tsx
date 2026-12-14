@@ -33,6 +33,12 @@ const OPCIONES: Opcion[] = [
     roles: ["admin", "secretaria"],
   },
   {
+    href: "/bancos",
+    texto: "Bancos",
+    icono: icono("M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3l9-5Z"),
+    roles: ["admin", "secretaria", "caja"],
+  },
+  {
     href: "/notas-entrada",
     texto: "Notas de entrada",
     icono: icono("M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1ZM8 6H6a1 1 0 0 0-1 1v13a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V7a1 1 0 0 0-1-1h-2M12 11v6M9 14h6"),

@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.**
+Registran los pedidos hechos a Cementos Progreso: número de pedido, lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). **El total se descuenta del banco elegido** (si no alcanza, no se registra); al editar un pedido pendiente se ajusta la diferencia y al eliminarlo el dinero regresa al banco. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.**
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** (se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
@@ -89,6 +89,10 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/categorias`     | Crear categoría (admin, secretaria) |
 | PATCH  | `/api/categorias/:id` | Renombrar, editar o activar/desactivar (admin, secretaria) |
 | DELETE | `/api/categorias/:id` | Eliminar una categoría sin materia prima (admin) |
+| GET    | `/api/bancos`         | Listar bancos con su cantidad (admin, secretaria, caja) |
+| POST   | `/api/bancos`         | Agregar banco: nombre y cantidad en Q (admin, secretaria) |
+| PATCH  | `/api/bancos/:id`     | Editar nombre o cantidad, o activar/desactivar (admin, secretaria) |
+| DELETE | `/api/bancos/:id`     | Eliminar banco (admin) |
 | GET    | `/api/productos`      | Listar materia prima |
 | GET    | `/api/productos/:id`  | Obtener materia prima |
 | POST   | `/api/productos`      | Crear materia prima; el código (MP-0001…) es automático y el stock empieza en 0 (admin, secretaria) |

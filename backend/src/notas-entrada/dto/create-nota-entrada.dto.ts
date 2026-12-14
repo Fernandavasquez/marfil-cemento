@@ -57,10 +57,9 @@ export class CreateNotaEntradaDto {
   @IsEnum(FormaPago, { message: 'La forma de pago debe ser abasto o nota_credito' })
   formaPago: FormaPago;
 
-  @IsString()
-  @IsNotEmpty({ message: 'Ingresa el banco' })
-  @MaxLength(40)
-  banco: string;
+  /** Banco del que se paga: se le descuenta el total del pedido. */
+  @IsUUID('4', { message: 'Selecciona el banco' })
+  bancoId: string;
 
   @IsString()
   @IsNotEmpty({ message: 'Ingresa la cuenta' })

@@ -8,6 +8,7 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
+import { Banco } from '../../bancos/entities/banco.entity.js';
 import { decimalTransformer } from '../../common/decimal.transformer.js';
 import { Usuario } from '../../usuarios/entities/usuario.entity.js';
 import { NotaEntradaLinea } from './nota-entrada-linea.entity.js';
@@ -60,8 +61,17 @@ export class NotaEntrada {
   @Column({ name: 'forma_pago', type: 'varchar', length: 40 })
   formaPago: FormaPago;
 
+  /** Nombre del banco al momento del pedido (se conserva aunque el banco cambie de nombre). */
   @Column({ type: 'varchar', length: 40 })
   banco: string;
+
+  /** Banco del que se descontó el pago. Vacío en pedidos anteriores a este control. */
+  @Column({ name: 'banco_id', type: 'uuid', nullable: true })
+  bancoId: string | null;
+
+  @ManyToOne(() => Banco, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'banco_id' })
+  bancoCuenta?: Banco | null;
 
   /** Cuenta del pago, p. ej. "ABASTO CEMPRO 000-007927-7". */
   @Column({ type: 'varchar', length: 80, nullable: true })

@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, producto, lugar de entrega, cantidad, precio c/u y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). El subtotal lo calcula el sistema. **No modifican el inventario.**
+Registran los pedidos hechos a Cementos Progreso: número de pedido, lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.**
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** (se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.

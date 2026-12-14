@@ -4,12 +4,13 @@ import {
   Entity,
   JoinColumn,
   ManyToOne,
+  OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
 import { decimalTransformer } from '../../common/decimal.transformer.js';
-import { Producto } from '../../productos/entities/producto.entity.js';
 import { Usuario } from '../../usuarios/entities/usuario.entity.js';
+import { NotaEntradaLinea } from './nota-entrada-linea.entity.js';
 
 export enum EstadoNotaEntrada {
   /** Registrado; el piloto aún no lo recoge. */
@@ -38,28 +39,22 @@ export class NotaEntrada {
   @Column({ type: 'varchar', length: 120, default: 'Cementos Progreso' })
   proveedor: string;
 
-  @ManyToOne(() => Producto, { nullable: false, eager: true, onDelete: 'RESTRICT' })
-  @JoinColumn({ name: 'producto_id' })
-  producto: Producto;
+  /** Materias primas del pedido; siempre al menos una. */
+  @OneToMany(() => NotaEntradaLinea, (l) => l.nota, { eager: true, cascade: true })
+  lineas: NotaEntradaLinea[];
 
   @Column({ name: 'lugar_entrega', type: 'varchar', length: 150 })
   lugarEntrega: string;
 
-  @Column({ type: 'int' })
-  cantidad: number;
-
+  /** Suma de los subtotales de las líneas. Lo calcula el backend. */
   @Column({
-    name: 'precio_unitario',
     type: 'numeric',
-    precision: 12,
-    scale: 4,
+    precision: 14,
+    scale: 2,
+    default: 0,
     transformer: decimalTransformer,
   })
-  precioUnitario: number;
-
-  /** cantidad × precio unitario, redondeado a centavos. Lo calcula el backend. */
-  @Column({ type: 'numeric', precision: 14, scale: 2, transformer: decimalTransformer })
-  subtotal: number;
+  total: number;
 
   /** Valores de FormaPago. Columna de texto para no romper registros existentes. */
   @Column({ name: 'forma_pago', type: 'varchar', length: 40 })

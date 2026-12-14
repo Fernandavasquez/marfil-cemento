@@ -91,15 +91,22 @@ export interface FiltroNotas {
 
 type UsuarioResumen = Pick<Usuario, "id" | "nombre" | "email" | "rol">;
 
+export interface LineaNotaEntrada {
+  id: string;
+  orden: number;
+  producto: Producto;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+}
+
 export interface NotaEntrada {
   id: string;
   numeroPedido: string;
   proveedor: string;
-  producto: Producto;
+  lineas: LineaNotaEntrada[];
   lugarEntrega: string;
-  cantidad: number;
-  precioUnitario: number;
-  subtotal: number;
+  total: number;
   formaPago: FormaPago;
   banco: string;
   cuenta: string | null;
@@ -111,12 +118,16 @@ export interface NotaEntrada {
   creadoEn: string;
 }
 
-export interface NuevaNotaEntrada {
-  numeroPedido: string;
+export interface NuevaLineaNotaEntrada {
   productoId: string;
-  lugarEntrega: string;
   cantidad: number;
   precioUnitario: number;
+}
+
+export interface NuevaNotaEntrada {
+  numeroPedido: string;
+  lineas: NuevaLineaNotaEntrada[];
+  lugarEntrega: string;
   formaPago: FormaPago;
   banco: string;
   cuenta: string;

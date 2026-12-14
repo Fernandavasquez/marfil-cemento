@@ -1,4 +1,8 @@
+import { Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
   IsEnum,
   IsInt,
   IsNotEmpty,
@@ -9,8 +13,24 @@ import {
   Matches,
   MaxLength,
   Min,
+  ValidateNested,
 } from 'class-validator';
 import { FormaPago } from '../entities/nota-entrada.entity.js';
+
+export const MAX_LINEAS = 30;
+
+export class LineaNotaEntradaDto {
+  @IsUUID('4', { message: 'Selecciona la materia prima' })
+  productoId: string;
+
+  @IsInt({ message: 'La cantidad debe ser un número entero' })
+  @Min(1, { message: 'La cantidad debe ser mayor que cero' })
+  cantidad: number;
+
+  @IsNumber({ maxDecimalPlaces: 4 }, { message: 'Precio unitario inválido' })
+  @Min(0)
+  precioUnitario: number;
+}
 
 export class CreateNotaEntradaDto {
   @IsString()
@@ -22,21 +42,17 @@ export class CreateNotaEntradaDto {
   @MaxLength(120)
   proveedor?: string;
 
-  @IsUUID('4', { message: 'Selecciona un producto' })
-  productoId: string;
+  @IsArray({ message: 'Agrega la materia prima del pedido' })
+  @ArrayMinSize(1, { message: 'El pedido debe llevar al menos una materia prima' })
+  @ArrayMaxSize(MAX_LINEAS, { message: `Un pedido lleva como máximo ${MAX_LINEAS} líneas` })
+  @ValidateNested({ each: true })
+  @Type(() => LineaNotaEntradaDto)
+  lineas: LineaNotaEntradaDto[];
 
   @IsString()
   @IsNotEmpty({ message: 'Ingresa el lugar de entrega' })
   @MaxLength(150)
   lugarEntrega: string;
-
-  @IsInt({ message: 'La cantidad debe ser un número entero' })
-  @Min(1, { message: 'La cantidad debe ser mayor que cero' })
-  cantidad: number;
-
-  @IsNumber({ maxDecimalPlaces: 4 }, { message: 'Precio unitario inválido' })
-  @Min(0)
-  precioUnitario: number;
 
   @IsEnum(FormaPago, { message: 'La forma de pago debe ser abasto o nota_credito' })
   formaPago: FormaPago;

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -7,9 +8,11 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { ILike, QueryFailedError, Repository, type FindOptionsWhere } from 'typeorm';
 import { ProductosService } from '../productos/productos.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
-import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
+import type { Producto } from '../productos/entities/producto.entity.js';
+import type { CreateNotaEntradaDto, LineaNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import type { FiltroNotasDto } from './dto/filtro-notas.dto.js';
-import { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
+import type { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
+import { NotaEntradaLinea } from './entities/nota-entrada-linea.entity.js';
 import { EstadoNotaEntrada, NotaEntrada } from './entities/nota-entrada.entity.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -24,6 +27,11 @@ export function calcularSubtotal(cantidad: number, precioUnitario: number): numb
   return Math.round(totalDiezmilesimos / 100) / 100;
 }
 
+/** Suma subtotales en centavos enteros para no acumular errores de coma flotante. */
+export function calcularTotal(subtotales: number[]): number {
+  return subtotales.reduce((centavos, s) => centavos + Math.round(s * 100), 0) / 100;
+}
+
 @Injectable()
 export class NotasEntradaService {
   constructor(
@@ -33,11 +41,12 @@ export class NotasEntradaService {
   ) {}
 
   async create(dto: CreateNotaEntradaDto, usuario: Usuario): Promise<NotaEntrada> {
-    const { productoId, ...datos } = dto;
+    const { lineas, ...datos } = dto;
+    const nuevas = await this.armarLineas(lineas);
     const nota = this.notasRepo.create({
       ...datos,
-      producto: await this.productos.findOne(productoId),
-      subtotal: calcularSubtotal(dto.cantidad, dto.precioUnitario),
+      lineas: nuevas,
+      total: calcularTotal(nuevas.map((l) => l.subtotal)),
       registradoPor: usuario,
     });
     const guardada = await this.guardar(nota);
@@ -51,11 +60,17 @@ export class NotasEntradaService {
     // Solo dígitos: el número de pedido no lleva letras, y así no entran comodines de LIKE.
     const busqueda = numeroPedido?.replace(/\D/g, '');
     if (busqueda) where.numeroPedido = ILike(`%${busqueda}%`);
-    return this.notasRepo.find({ where, order: { creadoEn: 'DESC' } });
+    return this.notasRepo.find({
+      where,
+      order: { creadoEn: 'DESC', lineas: { orden: 'ASC' } },
+    });
   }
 
   async findOne(id: string): Promise<NotaEntrada> {
-    const nota = await this.notasRepo.findOneBy({ id });
+    const nota = await this.notasRepo.findOne({
+      where: { id },
+      order: { lineas: { orden: 'ASC' } },
+    });
     if (!nota) throw new NotFoundException(`Nota de entrada ${id} no encontrada`);
     return nota;
   }
@@ -63,11 +78,22 @@ export class NotasEntradaService {
   async update(id: string, dto: UpdateNotaEntradaDto): Promise<NotaEntrada> {
     const nota = await this.findOne(id);
     this.exigirPendiente(nota, 'editar');
-    const { productoId, ...datos } = dto;
+    const { lineas, ...datos } = dto;
     this.notasRepo.merge(nota, datos);
-    if (productoId) nota.producto = await this.productos.findOne(productoId);
-    nota.subtotal = calcularSubtotal(nota.cantidad, nota.precioUnitario);
-    await this.guardar(nota);
+    if (!lineas) {
+      await this.guardar(nota);
+      return this.findOne(id);
+    }
+    // Las materias primas que ya estaban en el pedido se aceptan aunque luego se desactivaran.
+    const yaEnPedido = new Set(nota.lineas.map((l) => l.producto.id));
+    const nuevas = await this.armarLineas(lineas, yaEnPedido);
+    nota.total = calcularTotal(nuevas.map((l) => l.subtotal));
+    // Reemplaza todas las líneas en una transacción: o cambia todo o nada.
+    await this.notasRepo.manager.transaction(async (manager) => {
+      await manager.delete(NotaEntradaLinea, { nota: { id } });
+      const { lineas: _anteriores, ...sinLineas } = nota;
+      await this.guardar({ ...sinLineas, lineas: nuevas } as NotaEntrada, manager.getRepository(NotaEntrada));
+    });
     return this.findOne(id);
   }
 
@@ -95,6 +121,37 @@ export class NotasEntradaService {
     await this.notasRepo.remove(nota);
   }
 
+  /** Valida las líneas (materia prima existente, activa y sin repetir) y calcula subtotales. */
+  private async armarLineas(
+    lineas: LineaNotaEntradaDto[],
+    permitidasInactivas: Set<string> = new Set(),
+  ): Promise<NotaEntradaLinea[]> {
+    const vistos = new Set<string>();
+    const productos: Producto[] = [];
+    for (const linea of lineas) {
+      const producto = await this.productos.findOne(linea.productoId);
+      if (vistos.has(producto.id)) {
+        throw new BadRequestException(
+          `${producto.nombre} está repetida en el pedido: súmala en una sola línea`,
+        );
+      }
+      if (!producto.activo && !permitidasInactivas.has(producto.id)) {
+        throw new BadRequestException(`${producto.nombre} está desactivada`);
+      }
+      vistos.add(producto.id);
+      productos.push(producto);
+    }
+    return lineas.map((linea, i) =>
+      Object.assign(new NotaEntradaLinea(), {
+        orden: i + 1,
+        producto: productos[i],
+        cantidad: linea.cantidad,
+        precioUnitario: linea.precioUnitario,
+        subtotal: calcularSubtotal(linea.cantidad, linea.precioUnitario),
+      }),
+    );
+  }
+
   private exigirPendiente(nota: NotaEntrada, accion: string) {
     if (nota.estado !== EstadoNotaEntrada.PENDIENTE) {
       throw new ConflictException(
@@ -103,9 +160,12 @@ export class NotasEntradaService {
     }
   }
 
-  private async guardar(nota: NotaEntrada): Promise<NotaEntrada> {
+  private async guardar(
+    nota: NotaEntrada,
+    repo: Repository<NotaEntrada> = this.notasRepo,
+  ): Promise<NotaEntrada> {
     try {
-      return await this.notasRepo.save(nota);
+      return await repo.save(nota);
     } catch (error) {
       if (
         error instanceof QueryFailedError &&

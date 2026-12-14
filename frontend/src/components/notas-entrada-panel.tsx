@@ -22,6 +22,18 @@ function calcularSubtotal(cantidad: number, precio: number) {
 
 /** Cuántas notas recientes se muestran debajo del formulario. */
 const RECIENTES = 5;
+/** Igual que el límite del backend. */
+const MAX_LINEAS = 30;
+
+interface LineaForm {
+  clave: number;
+  productoId: string;
+  cantidad: string;
+  precio: string;
+}
+
+let siguienteClave = 1;
+const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, productoId: "", cantidad: "", precio: "" });
 
 export function NotasEntradaPanel() {
   const usuario = useUsuario();
@@ -33,13 +45,33 @@ export function NotasEntradaPanel() {
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
-  const [cantidad, setCantidad] = useState("");
-  const [precio, setPrecio] = useState("");
+  const [lineas, setLineas] = useState<LineaForm[]>(() => [lineaVacia()]);
 
-  const subtotal = useMemo(
-    () => calcularSubtotal(Number(cantidad), Number(precio)),
-    [cantidad, precio],
+  const subtotales = useMemo(
+    () => lineas.map((l) => calcularSubtotal(Number(l.cantidad), Number(l.precio))),
+    [lineas],
   );
+  // Suma en centavos, igual que el backend.
+  const total = subtotales.reduce((c, s) => c + Math.round(s * 100), 0) / 100;
+
+  function cambiarLinea(clave: number, cambios: Partial<LineaForm>) {
+    setLineas((actuales) =>
+      actuales.map((l) => {
+        if (l.clave !== clave) return l;
+        const nueva = { ...l, ...cambios };
+        // Al elegir la materia prima, propone su precio de costo si aún no hay precio.
+        if (cambios.productoId && !l.precio) {
+          const producto = productos.find((p) => p.id === cambios.productoId);
+          if (producto) nueva.precio = String(producto.precioCompra);
+        }
+        return nueva;
+      }),
+    );
+  }
+
+  function quitarLinea(clave: number) {
+    setLineas((actuales) => actuales.filter((l) => l.clave !== clave));
+  }
 
   const recargar = useCallback(async () => {
     try {
@@ -91,18 +123,19 @@ export function NotasEntradaPanel() {
     try {
       await notasEntradaApi.crear({
         numeroPedido,
-        productoId: String(data.get("productoId")),
+        lineas: lineas.map((l) => ({
+          productoId: l.productoId,
+          cantidad: Number(l.cantidad),
+          precioUnitario: Number(l.precio),
+        })),
         lugarEntrega: String(data.get("lugarEntrega")).trim(),
-        cantidad: Number(cantidad),
-        precioUnitario: Number(precio),
         formaPago: data.get("formaPago") as FormaPago,
         banco: String(data.get("banco")).trim(),
         cuenta: String(data.get("cuenta")).trim(),
         autorizacion: String(data.get("autorizacion")).trim(),
       });
       form.reset();
-      setCantidad("");
-      setPrecio("");
+      setLineas([lineaVacia()]);
       setError(null);
       setExito(`Pedido ${numeroPedido} registrado como pendiente.`);
       await recargar();
@@ -140,37 +173,72 @@ export function NotasEntradaPanel() {
               N.º de pedido
               <input name="numeroPedido" required inputMode="numeric" pattern="\d{4,30}" title="Solo dígitos" placeholder="0112697063" className={input} />
             </label>
-            <label className={`${etiqueta} lg:col-span-2`}>
-              Materia prima
-              <select name="productoId" required defaultValue="" className={input}>
-                <option value="" disabled>
-                  {productos.length ? "Selecciona la materia prima" : "Primero registra materia prima"}
-                </option>
-                {productos.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.codigo} · {p.nombre}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className={etiqueta}>
+            <label className={`${etiqueta} lg:col-span-3`}>
               Lugar de entrega
               <input name="lugarEntrega" required placeholder="RECOGE SN GABRIEL/QUETZALTENAN" className={input} />
             </label>
-            <label className={etiqueta}>
-              Cantidad
-              <input type="number" min="1" step="1" required value={cantidad} onChange={(e) => setCantidad(e.target.value)} placeholder="630" className={input} />
-            </label>
-            <label className={etiqueta}>
-              Precio c/u (Q)
-              <input type="number" min="0" step="0.0001" required value={precio} onChange={(e) => setPrecio(e.target.value)} placeholder="74.4800" className={input} />
-            </label>
-            <div className={`${etiqueta} lg:col-span-2`}>
-              Subtotal
-              <div className="rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-sm font-semibold text-stone-800">
-                {formatoQuetzales(subtotal)}
+
+            <fieldset className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Materia prima del pedido</legend>
+              {lineas.map((l, i) => {
+                const elegidasEnOtras = new Set(lineas.filter((o) => o.clave !== l.clave).map((o) => o.productoId));
+                return (
+                  <div key={l.clave} className="grid grid-cols-2 items-end gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 lg:grid-cols-[2rem_1fr_8rem_9rem_9rem_auto]">
+                    <span className="hidden pb-2 text-sm font-medium text-stone-400 lg:block">{i + 1}.</span>
+                    <label className={`${etiqueta} col-span-2 lg:col-span-1`}>
+                      Materia prima
+                      <select required value={l.productoId} onChange={(e) => cambiarLinea(l.clave, { productoId: e.target.value })} className={input}>
+                        <option value="" disabled>
+                          {productos.length ? "Selecciona la materia prima" : "Primero registra materia prima"}
+                        </option>
+                        {productos.map((p) => (
+                          <option key={p.id} value={p.id} disabled={elegidasEnOtras.has(p.id)}>
+                            {p.codigo} · {p.nombre}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className={etiqueta}>
+                      Cantidad
+                      <input type="number" min="1" step="1" required value={l.cantidad} onChange={(e) => cambiarLinea(l.clave, { cantidad: e.target.value })} placeholder="630" className={input} />
+                    </label>
+                    <label className={etiqueta}>
+                      Precio c/u (Q)
+                      <input type="number" min="0" step="0.0001" required value={l.precio} onChange={(e) => cambiarLinea(l.clave, { precio: e.target.value })} placeholder="74.4800" className={input} />
+                    </label>
+                    <div className={etiqueta}>
+                      Subtotal
+                      <div className="rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-right text-sm font-medium tabular-nums text-stone-800">
+                        {formatoQuetzales(subtotales[i])}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => quitarLinea(l.clave)}
+                      disabled={lineas.length === 1}
+                      title="Quitar esta línea"
+                      className="rounded-md px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:invisible"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                );
+              })}
+              <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setLineas((actuales) => [...actuales, lineaVacia()])}
+                  disabled={lineas.length >= MAX_LINEAS || lineas.length >= productos.length}
+                  className="rounded-md border border-dashed border-stone-400 px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                >
+                  + Agregar materia prima
+                </button>
+                <div className="text-sm text-stone-600">
+                  Total del pedido:{" "}
+                  <span className="text-lg font-semibold tabular-nums text-stone-900">{formatoQuetzales(total)}</span>
+                </div>
               </div>
-            </div>
+            </fieldset>
 
             <fieldset className="grid grid-cols-1 gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 sm:grid-cols-2 lg:col-span-4 lg:grid-cols-4">
               <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Forma de pago</legend>

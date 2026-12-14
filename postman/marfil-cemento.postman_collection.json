@@ -598,7 +598,8 @@
                 "exec": [
                   "pm.test('Responde 201', () => pm.response.to.have.status(201));",
                   "const n = pm.response.json();",
-                  "pm.test('Calcula el subtotal', () => pm.expect(n.subtotal).to.eql(46922.4));",
+                  "pm.test('Guarda la línea con su subtotal', () => { pm.expect(n.lineas).to.have.length(1); pm.expect(n.lineas[0].subtotal).to.eql(46922.4); });",
+                  "pm.test('Calcula el total', () => pm.expect(n.total).to.eql(46922.4));",
                   "pm.test('Queda pendiente', () => pm.expect(n.estado).to.eql('pendiente'));",
                   "pm.test('Proveedor por defecto', () => pm.expect(n.proveedor).to.eql('Cementos Progreso'));",
                   "pm.test('Guarda quién la registró', () => pm.expect(n.registradoPor.email).to.eql(pm.collectionVariables.get('adminEmail')));",
@@ -619,7 +620,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"productoId\": \"{{notaProductoId}}\",\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"cantidad\": 630,\n  \"precioUnitario\": 74.48,\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"autorizacion\": \"300072REQ0005371\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
             }
           }
         },
@@ -647,7 +648,64 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"productoId\": \"{{notaProductoId}}\",\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"cantidad\": 630,\n  \"precioUnitario\": 74.48,\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"autorizacion\": \"300072REQ0005371\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 630,\n      \"precioUnitario\": 74.48\n    }\n  ],\n  \"lugarEntrega\": \"RECOGE SN GABRIEL/QUETZALTENAN\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\",\n  \"autorizacion\": \"300072REQ0005371\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Pedido sin materia prima (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Materia prima repetida en el pedido (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Explica que está repetida', () => pm.expect(String(pm.response.json().message)).to.match(/repetida/));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}9\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    },\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"banco\": \"BI\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },
@@ -794,7 +852,7 @@
             "url": "{{baseUrl}}/notas-entrada/{{notaId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cantidad\": 1\n}"
+              "raw": "{\n  \"lugarEntrega\": \"OTRO LUGAR\"\n}"
             }
           }
         },

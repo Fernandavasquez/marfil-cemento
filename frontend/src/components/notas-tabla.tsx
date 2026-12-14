@@ -34,7 +34,7 @@ export function EstadoNota({ nota }: { nota: NotaEntrada }) {
 }
 
 export function NotasTabla({ notas, cargando, vacio, acciones }: Props) {
-  const columnas = acciones ? 9 : 8;
+  const columnas = acciones ? 7 : 6;
   return (
     <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
       <table className="w-full text-left text-sm">
@@ -43,9 +43,7 @@ export function NotasTabla({ notas, cargando, vacio, acciones }: Props) {
             <th className="px-4 py-3">Pedido</th>
             <th className="px-4 py-3">Materia prima</th>
             <th className="px-4 py-3">Lugar de entrega</th>
-            <th className="px-4 py-3 text-right">Cantidad</th>
-            <th className="px-4 py-3 text-right">Precio c/u</th>
-            <th className="px-4 py-3 text-right">Subtotal</th>
+            <th className="px-4 py-3 text-right">Total</th>
             <th className="px-4 py-3">Pago</th>
             <th className="px-4 py-3">Estado</th>
             {acciones && <th className="px-4 py-3" />}
@@ -67,11 +65,20 @@ export function NotasTabla({ notas, cargando, vacio, acciones }: Props) {
                   <div className="font-mono font-medium">{n.numeroPedido}</div>
                   <div className="text-xs text-stone-500">{formatoFecha(n.creadoEn)}</div>
                 </td>
-                <td className="px-4 py-3">{n.producto.nombre}</td>
+                <td className="px-4 py-3">
+                  <ul className="flex flex-col gap-1.5">
+                    {n.lineas.map((l) => (
+                      <li key={l.id}>
+                        <div className="font-medium">{l.producto.nombre}</div>
+                        <div className="text-xs whitespace-nowrap text-stone-500 tabular-nums">
+                          {l.cantidad.toLocaleString("es-GT")} × {formatoPrecio(l.precioUnitario)} = {formatoQuetzales(l.subtotal)}
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
                 <td className="px-4 py-3">{n.lugarEntrega}</td>
-                <td className="px-4 py-3 text-right">{n.cantidad.toLocaleString("es-GT")}</td>
-                <td className="px-4 py-3 text-right">{formatoPrecio(n.precioUnitario)}</td>
-                <td className="px-4 py-3 text-right font-medium">{formatoQuetzales(n.subtotal)}</td>
+                <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap">{formatoQuetzales(n.total)}</td>
                 <td className="px-4 py-3">
                   <div className="font-medium">{textoFormaPago(n.formaPago)}</div>
                   <div className="text-xs text-stone-600">

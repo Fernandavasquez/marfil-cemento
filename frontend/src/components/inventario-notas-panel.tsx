@@ -60,9 +60,9 @@ export function InventarioNotasPanel() {
 
   const pendientes = notas.filter((n) => n.estado === "pendiente");
   const liberados = notas.length - pendientes.length;
-  const total = notas.reduce((suma, n) => suma + n.subtotal, 0);
-  const totalPendiente = pendientes.reduce((suma, n) => suma + n.subtotal, 0);
-  const sacos = notas.reduce((suma, n) => suma + n.cantidad, 0);
+  const total = notas.reduce((suma, n) => suma + n.total, 0);
+  const totalPendiente = pendientes.reduce((suma, n) => suma + n.total, 0);
+  const sacos = notas.reduce((suma, n) => suma + n.lineas.reduce((s, l) => s + l.cantidad, 0), 0);
 
   const input =
     "rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";

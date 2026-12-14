@@ -71,8 +71,17 @@ export function LiberarPedidosPanel() {
       titulo: `Liberar el pedido ${nota.numeroPedido}`,
       mensaje: (
         <>
-          Confirma que el piloto ya recogió <strong>{nota.cantidad} {nota.producto?.nombre ?? ""}</strong> en{" "}
-          {nota.lugarEntrega}. El pedido pasará a <strong>Liberados</strong>.
+          <p>Confirma que el piloto ya recogió en {nota.lugarEntrega}:</p>
+          <ul className="my-2 list-disc pl-5">
+            {nota.lineas.map((l) => (
+              <li key={l.id}>
+                <strong>{l.cantidad.toLocaleString("es-GT")}</strong> {l.producto.nombre}
+              </li>
+            ))}
+          </ul>
+          <p>
+            El pedido pasará a <strong>Liberados</strong>.
+          </p>
         </>
       ),
       confirmar: "Liberar pedido",
@@ -115,7 +124,7 @@ export function LiberarPedidosPanel() {
     }
   }
 
-  const total = notas.reduce((suma, n) => suma + n.subtotal, 0);
+  const total = notas.reduce((suma, n) => suma + n.total, 0);
   const input =
     "rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
 

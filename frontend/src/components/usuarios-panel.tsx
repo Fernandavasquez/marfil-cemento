@@ -224,7 +224,10 @@ export function UsuariosPanel() {
             ) : (
               usuarios.map((u) => (
                 <tr key={u.id} className={`border-b border-stone-100 last:border-0 ${editando?.id === u.id ? "bg-amber-50" : ""}`}>
-                  <td className="px-4 py-3">{u.nombre}</td>
+                  <td className="px-4 py-3">
+                    {u.nombre}
+                    {u.id === yo?.id && <span className="ml-2 text-xs text-stone-400">(tú)</span>}
+                  </td>
                   <td className="px-4 py-3">{u.email}</td>
                   <td className="px-4 py-3">{u.rol}</td>
                   <td className="px-4 py-3">
@@ -237,15 +240,25 @@ export function UsuariosPanel() {
                       <button onClick={() => editar(u)} className="text-xs font-medium text-stone-800 hover:underline">
                         Editar
                       </button>
-                      {u.id !== yo?.id && (
-                        <button onClick={() => alternarActivo(u)} className="text-xs text-stone-700 hover:underline">
-                          {u.activo ? "Desactivar" : "Activar"}
-                        </button>
-                      )}
-                      {u.id !== yo?.id && (
-                        <button onClick={() => eliminar(u)} className="text-xs text-red-600 hover:underline">
-                          Eliminar
-                        </button>
+                      {u.id === yo?.id ? (
+                        // Tu propio usuario: se ven, pero bloqueados, para no quedarte fuera del sistema.
+                        <>
+                          <span title="No puedes desactivar tu propio usuario" className="cursor-not-allowed text-xs text-stone-300">
+                            Desactivar
+                          </span>
+                          <span title="No puedes eliminar tu propio usuario" className="cursor-not-allowed text-xs text-stone-300">
+                            Eliminar
+                          </span>
+                        </>
+                      ) : (
+                        <>
+                          <button onClick={() => alternarActivo(u)} className="text-xs text-stone-700 hover:underline">
+                            {u.activo ? "Desactivar" : "Activar"}
+                          </button>
+                          <button onClick={() => eliminar(u)} className="text-xs text-red-600 hover:underline">
+                            Eliminar
+                          </button>
+                        </>
                       )}
                     </div>
                   </td>

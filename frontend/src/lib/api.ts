@@ -302,3 +302,35 @@ export const bancosApi = {
     }),
   eliminar: (id: string) => request<void>(`/bancos/${id}`, { method: "DELETE" }),
 };
+
+export interface Cliente {
+  id: string;
+  nombre: string;
+  /** Sin guion (1234567K), CUI de 13 dígitos o C/F. */
+  nit: string;
+  telefono: string | null;
+  direccion: string | null;
+  activo: boolean;
+}
+
+export interface DatosCliente {
+  nombre: string;
+  nit: string;
+  telefono?: string;
+  direccion?: string;
+}
+
+export const clientesApi = {
+  listar: () => request<Cliente[]>("/clientes"),
+  crear: (data: DatosCliente) =>
+    request<Cliente>("/clientes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  actualizar: (id: string, data: Partial<DatosCliente> & { activo?: boolean }) =>
+    request<Cliente>(`/clientes/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  eliminar: (id: string) => request<void>(`/clientes/${id}`, { method: "DELETE" }),
+};

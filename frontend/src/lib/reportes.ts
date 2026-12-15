@@ -3,13 +3,14 @@ import {
   textoFormaPago,
   UNIDADES,
   type Banco,
+  type Cliente,
   type Categoria,
   type LineaNotaEntrada,
   type NotaEntrada,
   type Producto,
 } from "./api";
 import type { Reporte } from "./exportar";
-import { formatoDia, formatoFecha, formatoPrecio, formatoQuetzales } from "./formato";
+import { formatoDia, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales } from "./formato";
 
 export const textoEstadoNota = (n: NotaEntrada) =>
   n.facturadoEn ? "Facturado" : n.estado === "liberado" ? "Liberado" : "Pendiente";
@@ -147,6 +148,23 @@ export function reporteCategorias(categorias: Categoria[]): Reporte<Categoria> {
         { titulo: "Descripción", valor: (c) => c.descripcion, ancho: 45 },
         { titulo: "Materia prima", valor: (c) => c.totalProductos, tipo: "numero", ancho: 14, total: true },
         { titulo: "Estado", valor: (c) => (c.activo ? "Activa" : "Desactivada"), ancho: 13 },
+      ],
+    },
+  };
+}
+
+export function reporteClientes(clientes: Cliente[]): Reporte<Cliente> {
+  return {
+    titulo: "Clientes",
+    archivo: "clientes",
+    excel: {
+      filas: clientes,
+      columnas: [
+        { titulo: "Cliente", valor: (c) => c.nombre, ancho: 32 },
+        { titulo: "NIT", valor: (c) => formatoNit(c.nit), ancho: 16 },
+        { titulo: "Teléfono", valor: (c) => c.telefono ?? "", ancho: 16 },
+        { titulo: "Dirección", valor: (c) => c.direccion ?? "", ancho: 45 },
+        { titulo: "Estado", valor: (c) => (c.activo ? "Activo" : "Desactivado"), ancho: 13 },
       ],
     },
   };

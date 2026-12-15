@@ -32,3 +32,9 @@ export const formatoDia = (fecha: string) => dia.format(new Date(`${fecha}T00:00
 
 /** Hoy en la computadora del usuario, AAAA-MM-DD (para campos de fecha). */
 export const hoyLocal = () => new Date().toLocaleDateString("en-CA");
+
+/** NIT con guion antes del verificador (1234567-K). C/F y el CUI de 13 dígitos quedan igual. */
+export function formatoNit(nit: string): string {
+  if (nit === "C/F" || /^\d{13}$/.test(nit) || nit.length < 2) return nit;
+  return `${nit.slice(0, -1)}-${nit.slice(-1)}`;
+}

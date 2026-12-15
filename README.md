@@ -96,6 +96,10 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/bancos`         | Agregar banco: nombre y cantidad en Q (admin, secretaria) |
 | PATCH  | `/api/bancos/:id`     | Editar nombre o cantidad, o activar/desactivar (admin, secretaria) |
 | DELETE | `/api/bancos/:id`     | Eliminar banco (admin) |
+| GET    | `/api/clientes`       | Listar clientes (todos los roles) |
+| POST   | `/api/clientes`       | Agregar cliente: nombre, NIT (se revisa el dígito verificador; C/F o CUI de 13 dígitos también), teléfono y dirección opcionales (admin, secretaria, vendedor, caja) |
+| PATCH  | `/api/clientes/:id`   | Editar o activar/desactivar cliente (admin, secretaria, vendedor, caja) |
+| DELETE | `/api/clientes/:id`   | Eliminar cliente sin salidas ni facturas (admin) |
 | GET    | `/api/productos`      | Listar materia prima |
 | GET    | `/api/productos/:id`  | Obtener materia prima |
 | POST   | `/api/productos`      | Crear materia prima; el código (MP-0001…) es automático y el stock empieza en 0 (admin, secretaria) |

@@ -4,6 +4,8 @@ import {
   UNIDADES,
   type Banco,
   type Cliente,
+  type Factura,
+  type LineaFactura,
   type LineaSalida,
   type MovimientoInventario,
   type Salida,
@@ -14,7 +16,7 @@ import {
   type Producto,
 } from "./api";
 import type { Reporte } from "./exportar";
-import { formatoCantidad, formatoDia, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
+import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
 
 export const textoEstadoNota = (n: NotaEntrada) =>
   n.facturadoEn ? "Facturado" : n.estado === "liberado" ? "Liberado" : "Pendiente";
@@ -239,6 +241,53 @@ export function reporteMovimientos(movimientos: MovimientoInventario[], filtros:
         { titulo: "Sale", valor: (m) => (m.cantidad < 0 ? -m.cantidad : null), tipo: "numero", ancho: 10, total: true },
         { titulo: "Existencia", valor: (m) => m.stockResultante, tipo: "numero", ancho: 11 },
         { titulo: "Usuario", valor: (m) => m.usuario?.nombre ?? "", ancho: 18 },
+      ],
+    },
+  };
+}
+
+/** Facturas a clientes: el Excel lleva una fila por materia prima; el PDF, una por factura. Las anuladas no suman. */
+export function reporteFacturas(
+  facturas: Factura[],
+  filtros: string[],
+): Reporte<{ factura: Factura; linea: LineaFactura; primera: boolean }, Factura> {
+  const vigente = (f: Factura) => f.estado === "vigente";
+  return {
+    titulo: "Facturas a clientes",
+    archivo: "facturas-clientes",
+    filtros: [...filtros, ...(facturas.some((f) => !vigente(f)) ? ["Las anuladas no suman en los totales"] : [])],
+    excel: {
+      filas: facturas.flatMap((factura) => factura.lineas.map((linea, i) => ({ factura, linea, primera: i === 0 }))),
+      columnas: [
+        { titulo: "Factura", valor: (f) => formatoFactura(f.factura), ancho: 16 },
+        { titulo: "Fecha", valor: (f) => formatoDia(f.factura.fecha), ancho: 12 },
+        { titulo: "Estado", valor: (f) => (vigente(f.factura) ? "Vigente" : "Anulada"), ancho: 10 },
+        { titulo: "Cliente", valor: (f) => f.factura.cliente.nombre, ancho: 30 },
+        { titulo: "NIT", valor: (f) => formatoNit(f.factura.cliente.nit), ancho: 14 },
+        { titulo: "Código", valor: (f) => f.linea.producto.codigo, ancho: 10 },
+        { titulo: "Materia prima", valor: (f) => f.linea.producto.nombre, ancho: 28 },
+        { titulo: "Cantidad", valor: (f) => (vigente(f.factura) ? f.linea.cantidad : null), tipo: "numero", ancho: 10, total: true },
+        { titulo: "Precio c/u", valor: (f) => f.linea.precioUnitario, tipo: "precio", ancho: 12 },
+        { titulo: "Subtotal", valor: (f) => (vigente(f.factura) ? f.linea.subtotal : null), tipo: "dinero", ancho: 14, total: true },
+        { titulo: "Total factura", valor: (f) => (f.primera ? f.factura.total : null), tipo: "dinero", ancho: 14 },
+        { titulo: "Observaciones", valor: (f) => f.factura.observaciones, ancho: 28 },
+        { titulo: "Motivo de anulación", valor: (f) => f.factura.motivoAnulacion, ancho: 28 },
+        { titulo: "Registró", valor: (f) => f.factura.registradoPor.nombre, ancho: 18 },
+      ],
+    },
+    pdf: {
+      filas: facturas,
+      columnas: [
+        { titulo: "Factura", valor: (f) => `${formatoFactura(f)}\n${formatoDia(f.fecha)}${vigente(f) ? "" : "\nANULADA"}` },
+        { titulo: "Cliente", valor: (f) => `${f.cliente.nombre}\nNIT ${formatoNit(f.cliente.nit)}` },
+        {
+          titulo: "Materia prima",
+          valor: (f) =>
+            f.lineas
+              .map((l) => `${l.producto.nombre}\n   ${formatoCantidad(l.cantidad)} × ${formatoPrecio(l.precioUnitario)} = ${formatoQuetzales(l.subtotal)}`)
+              .join("\n"),
+        },
+        { titulo: "Total", valor: (f) => (vigente(f) ? f.total : null), tipo: "dinero", total: true },
       ],
     },
   };

@@ -77,7 +77,7 @@ export class ProductosService implements OnApplicationBootstrap {
         (error.driverError as { code?: string }).code === PG_FOREIGN_KEY_VIOLATION
       ) {
         throw new ConflictException(
-          `No se puede eliminar ${producto.nombre}: tiene pedidos, salidas o movimientos de inventario. Desactívala en su lugar.`,
+          `No se puede eliminar ${producto.nombre}: tiene pedidos, salidas, facturas o movimientos de inventario. Desactívala en su lugar.`,
         );
       }
       throw error;

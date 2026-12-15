@@ -53,3 +53,6 @@ export const formatoSalida = (numero: number) => `S-${String(numero).padStart(6,
 
 /** Cantidad entera con separador de miles. */
 export const formatoCantidad = (n: number) => n.toLocaleString("es-GT");
+
+/** "A1-123", o solo "123" si la factura no tiene serie. */
+export const formatoFactura = (f: { serie: string; numero: string }) => (f.serie ? `${f.serie}-${f.numero}` : f.numero);

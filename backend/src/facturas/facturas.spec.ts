@@ -1,0 +1,127 @@
+import { ConflictException } from '@nestjs/common';
+import { plainToInstance } from 'class-transformer';
+import { validate } from 'class-validator';
+import type { Repository } from 'typeorm';
+import type { ClientesService } from '../clientes/clientes.service.js';
+import type { ProductosService } from '../productos/productos.service.js';
+import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
+import { CreateFacturaDto } from './dto/create-factura.dto.js';
+import type { Factura } from './entities/factura.entity.js';
+import { FacturaPolicy } from './factura.policy.js';
+import { FacturasService, textoFactura } from './facturas.service.js';
+
+const usuario = { id: 'u1', rol: RolUsuario.CAJA } as Usuario;
+const productos = {
+  a: { id: 'a', nombre: 'Cemento UGC', activo: true },
+  b: { id: 'b', nombre: 'Cal Horcalsa', activo: true },
+  x: { id: 'x', nombre: 'Hierro 8 mm', activo: false },
+};
+
+const crear = ({ existente = null as object | null, cliente = { id: 'c1', nombre: 'Ferretería', activo: true } } = {}) => {
+  const repo = {
+    findOne: vi.fn(async (opciones: { where: { id?: string } }) => (opciones.where.id ? { id: 'f1' } : existente)),
+    create: vi.fn((d: object) => d),
+    save: vi.fn(async (d: object) => ({ ...d, id: 'f1' })),
+    update: vi.fn(async (..._args: unknown[]) => ({ affected: 1 })),
+  };
+  const service = new FacturasService(
+    repo as unknown as Repository<Factura>,
+    { findOne: vi.fn(async () => cliente) } as unknown as ClientesService,
+    { findOne: vi.fn(async (id: keyof typeof productos) => productos[id]) } as unknown as ProductosService,
+  );
+  return { repo, service };
+};
+
+const base = { numero: '1234', fecha: '2026-12-15', clienteId: 'c1' };
+
+describe('FacturasService.create', () => {
+  it('calcula subtotales y total en centavos, y limpia serie y número', async () => {
+    const { repo, service } = crear();
+    await service.create(
+      {
+        ...base,
+        serie: ' a1b2 ',
+        numero: ' 0045 ',
+        lineas: [
+          { productoId: 'a', cantidad: 7, precioUnitario: 1.005 },
+          { productoId: 'b', cantidad: 3, precioUnitario: 85.5 },
+        ],
+        observaciones: '  Pagó en efectivo ',
+      },
+      usuario,
+    );
+    expect(repo.save.mock.calls[0][0]).toMatchObject({
+      serie: 'A1B2',
+      numero: '0045',
+      total: 263.54,
+      observaciones: 'Pagó en efectivo',
+      lineas: [
+        expect.objectContaining({ cantidad: 7, subtotal: 7.04 }),
+        expect.objectContaining({ cantidad: 3, subtotal: 256.5 }),
+      ],
+    });
+  });
+
+  it('no deja repetir serie y número', async () => {
+    const { repo, service } = crear({ existente: { id: 'otra' } });
+    await expect(service.create({ ...base, serie: 'A', lineas: [{ productoId: 'a', cantidad: 1, precioUnitario: 1 }] }, usuario)).rejects.toThrow(ConflictException);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('rechaza materia prima repetida o desactivada, cliente desactivado y fecha futura', async () => {
+    const { service, repo } = crear();
+    const l = (productoId: string) => ({ productoId, cantidad: 1, precioUnitario: 10 });
+    await expect(service.create({ ...base, lineas: [l('a'), l('a')] }, usuario)).rejects.toThrow(/repetida/);
+    await expect(service.create({ ...base, lineas: [l('x')] }, usuario)).rejects.toThrow(/desactivada/);
+    await expect(service.create({ ...base, fecha: '2999-01-01', lineas: [l('a')] }, usuario)).rejects.toThrow(/futura/);
+    const inactivo = crear({ cliente: { id: 'c1', nombre: 'Viejo', activo: false } });
+    await expect(inactivo.service.create({ ...base, lineas: [l('a')] }, usuario)).rejects.toThrow(/desactivado/);
+    expect(repo.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('FacturasService.anular', () => {
+  it('marca anulada con motivo y quién la anuló', async () => {
+    const { repo, service } = crear();
+    await service.anular('f1', '  Error en el NIT ', { id: 'adm' } as Usuario);
+    expect(repo.update.mock.calls[0][0]).toEqual({ id: 'f1', estado: 'vigente' });
+    expect(repo.update.mock.calls[0][1]).toMatchObject({ estado: 'anulada', motivoAnulacion: 'Error en el NIT', anuladaPor: { id: 'adm' } });
+  });
+
+  it('avisa si ya estaba anulada', async () => {
+    const { repo, service } = crear();
+    repo.update.mockResolvedValueOnce({ affected: 0 });
+    await expect(service.anular('f1', 'otra vez', { id: 'adm' } as Usuario)).rejects.toThrow(/ya estaba anulada/);
+  });
+});
+
+describe('textoFactura', () => {
+  it('une serie y número', () => {
+    expect(textoFactura({ serie: 'A1', numero: '45' })).toBe('A1-45');
+    expect(textoFactura({ serie: '', numero: '45' })).toBe('45');
+  });
+});
+
+describe('CreateFacturaDto', () => {
+  const uuid = 'b3f1c1e2-1d2a-4c3b-9a8f-0e1d2c3b4a5f';
+  const errores = (d: object) => validate(plainToInstance(CreateFacturaDto, d)).then((e) => e.map((x) => x.property));
+  it('pide número, fecha, cliente y líneas con precio mayor que cero', async () => {
+    expect(await errores({ ...base, clienteId: uuid, lineas: [{ productoId: uuid, cantidad: 2, precioUnitario: 74.48 }] })).toEqual([]);
+    expect(await errores({ numero: '', fecha: 'hoy', clienteId: 'x', lineas: [] })).toEqual(['numero', 'fecha', 'clienteId', 'lineas']);
+    expect(await errores({ ...base, clienteId: uuid, lineas: [{ productoId: uuid, cantidad: 2, precioUnitario: 0 }] })).toEqual(['lineas']);
+  });
+});
+
+describe('FacturaPolicy', () => {
+  const policy = new FacturaPolicy();
+  const con = (rol: RolUsuario) => ({ rol }) as Usuario;
+  it('vendedor y caja registran; secretaria solo ve; bodeguero no ve; solo admin anula', () => {
+    expect(policy.registrar(con(RolUsuario.VENDEDOR))).toBe(true);
+    expect(policy.registrar(con(RolUsuario.CAJA))).toBe(true);
+    expect(policy.registrar(con(RolUsuario.SECRETARIA))).toBe(false);
+    expect(policy.ver(con(RolUsuario.SECRETARIA))).toBe(true);
+    expect(policy.ver(con(RolUsuario.BODEGUERO))).toBe(false);
+    expect(policy.anular(con(RolUsuario.CAJA))).toBe(false);
+    expect(policy.anular(con(RolUsuario.ADMIN))).toBe(true);
+  });
+});

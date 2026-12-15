@@ -12,6 +12,7 @@ import { BancosModule } from './bancos/bancos.module.js';
 import { ClientesModule } from './clientes/clientes.module.js';
 import { InventarioModule } from './inventario/inventario.module.js';
 import { SalidasModule } from './salidas/salidas.module.js';
+import { FacturasModule } from './facturas/facturas.module.js';
 import { NotasEntradaModule } from './notas-entrada/notas-entrada.module.js';
 import { ProductosModule } from './productos/productos.module.js';
 import { UsuariosModule } from './usuarios/usuarios.module.js';
@@ -57,6 +58,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     NotasEntradaModule,
     InventarioModule,
     SalidasModule,
+    FacturasModule,
   ],
   controllers: [AppController],
   providers: [AppService],

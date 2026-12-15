@@ -130,7 +130,7 @@ export class UsuariosService implements OnApplicationBootstrap {
         (error.driverError as { code?: string }).code === '23503'
       ) {
         throw new ConflictException(
-          `No se puede eliminar a ${usuario.nombre}: tiene salidas o movimientos de inventario registrados. Desactívalo en su lugar.`,
+          `No se puede eliminar a ${usuario.nombre}: tiene salidas, facturas o movimientos de inventario registrados. Desactívalo en su lugar.`,
         );
       }
       throw error;

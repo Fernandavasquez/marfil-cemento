@@ -69,6 +69,12 @@ const OPCIONES: Opcion[] = [
     icono: icono("M3 7h11v10H3zM14 10h4l3 3v4h-7M7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4ZM17 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"),
   },
   {
+    href: "/facturas-clientes",
+    texto: "Facturas a clientes",
+    icono: icono("M6 2h9l5 5v15H6zM14 2v6h6M9 12h6M9 16h4M15.5 16.5l1.5 1.5 3-3"),
+    roles: ["admin", "secretaria", "vendedor", "caja"],
+  },
+  {
     href: "/movimientos",
     texto: "Movimientos de inventario",
     icono: icono("M7 4v16M7 20l-3-3M7 20l3-3M17 20V4M17 4l-3 3M17 4l3 3"),
@@ -81,7 +87,7 @@ const OPCIONES: Opcion[] = [
   },
   {
     href: "/facturacion",
-    texto: "Facturación",
+    texto: "Facturación de pedidos",
     icono: icono("M6 2h9l5 5v15H6zM14 2v6h6M9 13h6M9 17h6M9 9h2"),
     roles: ["admin", "secretaria", "caja"],
   },

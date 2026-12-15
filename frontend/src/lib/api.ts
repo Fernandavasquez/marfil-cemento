@@ -416,3 +416,56 @@ export const inventarioApi = {
       body: JSON.stringify(data),
     }),
 };
+
+export type EstadoFactura = "vigente" | "anulada";
+
+export interface LineaFactura {
+  id: string;
+  orden: number;
+  producto: Producto;
+  cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
+}
+
+export interface Factura {
+  id: string;
+  serie: string;
+  numero: string;
+  /** AAAA-MM-DD */
+  fecha: string;
+  cliente: Cliente;
+  lineas: LineaFactura[];
+  total: number;
+  observaciones: string | null;
+  estado: EstadoFactura;
+  motivoAnulacion: string | null;
+  anuladaEn: string | null;
+  anuladaPor: Pick<Usuario, "id" | "nombre"> | null;
+  registradoPor: Pick<Usuario, "id" | "nombre">;
+  creadoEn: string;
+}
+
+export interface NuevaFactura {
+  serie?: string;
+  numero: string;
+  fecha: string;
+  clienteId: string;
+  lineas: { productoId: string; cantidad: number; precioUnitario: number }[];
+  observaciones?: string;
+}
+
+export const facturasApi = {
+  listar: (filtro: FiltroFechas & { clienteId?: string; estado?: EstadoFactura } = {}) =>
+    request<Factura[]>(`/facturas${consulta(filtro)}`),
+  crear: (data: NuevaFactura) =>
+    request<Factura>("/facturas", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  anular: (id: string, motivo: string) =>
+    request<Factura>(`/facturas/${id}/anular`, {
+      method: "POST",
+      body: JSON.stringify({ motivo }),
+    }),
+};

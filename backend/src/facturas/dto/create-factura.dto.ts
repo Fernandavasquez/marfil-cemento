@@ -1,0 +1,66 @@
+import { Type } from 'class-transformer';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsInt,
+  IsNotEmpty,
+  IsNumber,
+  IsOptional,
+  IsPositive,
+  IsString,
+  IsUUID,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
+
+export const MAX_LINEAS_FACTURA = 30;
+
+export class LineaFacturaDto {
+  @IsUUID('4', { message: 'Selecciona la materia prima' })
+  productoId: string;
+
+  @IsInt({ message: 'La cantidad debe ser un número entero' })
+  @Min(1, { message: 'La cantidad debe ser mayor que cero' })
+  @Max(10_000_000)
+  cantidad: number;
+
+  @IsNumber({ maxDecimalPlaces: 4 }, { message: 'El precio puede tener como máximo 4 decimales' })
+  @IsPositive({ message: 'El precio debe ser mayor que cero' })
+  @Max(10_000_000)
+  precioUnitario: number;
+}
+
+export class CreateFacturaDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  serie?: string;
+
+  @IsString()
+  @IsNotEmpty({ message: 'Ingresa el número de factura' })
+  @MaxLength(30)
+  numero: string;
+
+  /** Día de la factura, AAAA-MM-DD; no puede ser futuro. */
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha debe ser AAAA-MM-DD' })
+  fecha: string;
+
+  @IsUUID('4', { message: 'Selecciona el cliente' })
+  clienteId: string;
+
+  @IsArray()
+  @ArrayMinSize(1, { message: 'Agrega al menos una materia prima' })
+  @ArrayMaxSize(MAX_LINEAS_FACTURA, { message: `Máximo ${MAX_LINEAS_FACTURA} materias primas por factura` })
+  @ValidateNested({ each: true })
+  @Type(() => LineaFacturaDto)
+  lineas: LineaFacturaDto[];
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  observaciones?: string;
+}

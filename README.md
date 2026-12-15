@@ -105,6 +105,9 @@ Los montos están en quetzales (GTQ).
 | DELETE | `/api/salidas/:id`    | Anular una salida registrada por error; devuelve la existencia (admin) |
 | GET    | `/api/inventario/movimientos` | Kárdex: compras (pedidos liberados), salidas y ajustes con la existencia resultante; filtros `productoId`, `tipo`, `desde`, `hasta` (todos los roles) |
 | POST   | `/api/inventario/ajustes`     | Conteo físico: la existencia pasa a la contada y se anota la diferencia (inventario inicial o corrección) (admin) |
+| GET    | `/api/facturas`       | Listar facturas a clientes; filtros `desde`, `hasta`, `clienteId` y `estado` (vigente/anulada) (admin, secretaria, vendedor, caja) |
+| POST   | `/api/facturas`       | Registrar factura: serie (opcional) y número sin repetir, fecha, cliente y materia prima con cantidad y precio; el total lo calcula el backend (admin, vendedor, caja) |
+| POST   | `/api/facturas/:id/anular` | Anular con motivo: se conserva pero ya no cuenta como facturado (admin) |
 | GET    | `/api/productos`      | Listar materia prima |
 | GET    | `/api/productos/:id`  | Obtener materia prima |
 | POST   | `/api/productos`      | Crear materia prima; el código (MP-0001…) es automático y el stock empieza en 0 (admin, secretaria) |

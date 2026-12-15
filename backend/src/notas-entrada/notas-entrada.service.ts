@@ -23,6 +23,7 @@ import type { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import type { FiltroNotasDto } from './dto/filtro-notas.dto.js';
 import type { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaLinea } from './entities/nota-entrada-linea.entity.js';
+import { calcularSubtotal, calcularTotal } from '../common/dinero.js';
 import { hoyGuatemala, validarFecha } from '../common/fechas.js';
 import { TipoMovimiento } from '../inventario/entities/movimiento-inventario.entity.js';
 import { InventarioService } from '../inventario/inventario.service.js';
@@ -30,22 +31,8 @@ import { EstadoNotaEntrada, NotaEntrada } from './entities/nota-entrada.entity.j
 
 const PG_UNIQUE_VIOLATION = '23505';
 
-/**
- * cantidad × precio, redondeado a centavos. Se calcula con enteros (el precio
- * tiene hasta 4 decimales) para evitar errores de coma flotante: 7 × 1.005 = 7.04.
- */
-export function calcularSubtotal(cantidad: number, precioUnitario: number): number {
-  const precioDiezmilesimos = Math.round(precioUnitario * 10_000);
-  const totalDiezmilesimos = cantidad * precioDiezmilesimos;
-  return Math.round(totalDiezmilesimos / 100) / 100;
-}
-
 export { hoyGuatemala, validarFecha } from '../common/fechas.js';
-
-/** Suma subtotales en centavos enteros para no acumular errores de coma flotante. */
-export function calcularTotal(subtotales: number[]): number {
-  return subtotales.reduce((centavos, s) => centavos + Math.round(s * 100), 0) / 100;
-}
+export { calcularSubtotal, calcularTotal } from '../common/dinero.js';
 
 @Injectable()
 export class NotasEntradaService {

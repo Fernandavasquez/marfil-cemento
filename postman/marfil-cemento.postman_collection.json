@@ -1849,6 +1849,201 @@
       ]
     },
     {
+      "name": "Facturas a clientes",
+      "description": "Solo validaciones y consultas: no crean facturas reales.",
+      "item": [
+        {
+          "name": "Listar facturas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Es una lista', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/facturas?desde=2026-01-01"
+          }
+        },
+        {
+          "name": "Factura sin número ni líneas (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/facturas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": \"\",\n  \"fecha\": \"2026-12-01\",\n  \"clienteId\": \"00000000-0000-4000-8000-000000000000\",\n  \"lineas\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "Factura con precio 0 (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/facturas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": \"1\",\n  \"fecha\": \"2026-12-01\",\n  \"clienteId\": \"00000000-0000-4000-8000-000000000000\",\n  \"lineas\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 0\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Factura con fecha futura (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Avisa la fecha', () => pm.expect(pm.response.json().message).to.include('futura'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/facturas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": \"1\",\n  \"fecha\": \"2999-01-01\",\n  \"clienteId\": \"00000000-0000-4000-8000-000000000000\",\n  \"lineas\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 10\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Factura a cliente inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/facturas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": \"1\",\n  \"fecha\": \"2026-12-01\",\n  \"clienteId\": \"00000000-0000-4000-8000-000000000000\",\n  \"lineas\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 10\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Anular sin motivo (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/facturas/00000000-0000-4000-8000-000000000000/anular",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Anular factura inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/facturas/00000000-0000-4000-8000-000000000000/anular",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"prueba\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Usuarios (admin)",
       "item": [
         {

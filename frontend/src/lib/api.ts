@@ -469,3 +469,50 @@ export const facturasApi = {
       body: JSON.stringify({ motivo }),
     }),
 };
+
+export interface FilaControl {
+  inicial: number;
+  compras: number;
+  total: number;
+  ventas: number;
+  ajustes: number;
+  final: number;
+  facturado: number;
+  porSacar: number;
+  restanteAnterior: number;
+  pendiente: number;
+}
+
+export interface ProductoControl extends FilaControl {
+  id: string;
+  codigo: string;
+  nombre: string;
+  unidad: string;
+  /** El restante de este mes es el que fijó el administrador. */
+  restanteFijado: boolean;
+}
+
+export interface ControlMensual {
+  /** AAAA-MM */
+  mes: string;
+  desde: string;
+  hasta: string;
+  categorias: { id: string | null; nombre: string; productos: ProductoControl[] }[];
+}
+
+export interface PendienteInicial {
+  productoId: string;
+  /** AAAA-MM */
+  mes: string;
+  cantidad: number;
+}
+
+export const controlMensualApi = {
+  ver: (mes: string) => request<ControlMensual>(`/control-mensual?mes=${encodeURIComponent(mes)}`),
+  pendientes: () => request<PendienteInicial[]>("/control-mensual/pendientes-iniciales"),
+  guardarPendientes: (mes: string, valores: { productoId: string; cantidad: number | null }[]) =>
+    request<PendienteInicial[]>("/control-mensual/pendientes-iniciales", {
+      method: "PUT",
+      body: JSON.stringify({ mes, valores }),
+    }),
+};

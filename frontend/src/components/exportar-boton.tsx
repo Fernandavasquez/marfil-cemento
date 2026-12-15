@@ -5,13 +5,15 @@ import { exportarExcel, exportarPdf, type Reporte } from "@/lib/exportar";
 
 interface Props<T, P> {
   /** Arma el reporte al momento de exportar, con lo que se ve en pantalla. */
-  reporte: () => Reporte<T, P>;
+  reporte?: () => Reporte<T, P>;
+  /** En lugar de un reporte de tabla, exportaciones propias (p. ej. el control mensual). */
+  acciones?: { excel: () => Promise<void>; pdf: () => Promise<void> };
   /** Cuántas filas hay; sin filas el botón se desactiva. */
   cantidad: number;
 }
 
 /** Botón "Exportar" con las opciones Excel y PDF. */
-export function ExportarBoton<T, P = T>({ reporte, cantidad }: Props<T, P>) {
+export function ExportarBoton<T, P = T>({ reporte, acciones, cantidad }: Props<T, P>) {
   const [abierto, setAbierto] = useState(false);
   const [generando, setGenerando] = useState<"excel" | "pdf" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -39,8 +41,12 @@ export function ExportarBoton<T, P = T>({ reporte, cantidad }: Props<T, P>) {
     setGenerando(tipo);
     setError(null);
     try {
-      const datos = reporte();
-      await (tipo === "excel" ? exportarExcel(datos) : exportarPdf(datos));
+      if (acciones) {
+        await acciones[tipo]();
+      } else if (reporte) {
+        const datos = reporte();
+        await (tipo === "excel" ? exportarExcel(datos) : exportarPdf(datos));
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "No se pudo generar el archivo");
     } finally {

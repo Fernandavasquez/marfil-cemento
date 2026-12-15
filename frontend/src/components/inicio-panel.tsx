@@ -3,23 +3,43 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+  facturasApi,
+  inventarioApi,
   notasEntradaApi,
   productosApi,
+  resumenFacturacionApi,
+  salidasApi,
+  type Factura,
+  type MovimientoInventario,
   type NotaEntrada,
   type Producto,
+  type ResumenFacturacion,
   type RolUsuario,
+  type Salida,
 } from "@/lib/api";
-import { formatoDia, formatoQuetzales } from "@/lib/formato";
-import { EstadoNota } from "./notas-tabla";
+import { formatoCantidad, formatoDia, formatoQuetzales, formatoSalida } from "@/lib/formato";
+import { LogoEmpresa } from "./logo-empresa";
 import { useUsuario } from "./sesion";
 
+/** Quién ve qué (igual que los permisos del backend, para no pedir lo que no se puede ver). */
 const ROLES_NOTAS: RolUsuario[] = ["admin", "secretaria", "bodeguero", "caja"];
-const ROLES_FACTURACION: RolUsuario[] = ["admin", "secretaria", "caja"];
-const ROLES_REGISTRAR: RolUsuario[] = ["admin", "secretaria"];
+const ROLES_FACTURAS: RolUsuario[] = ["admin", "secretaria", "vendedor", "caja"];
+
+const NOMBRE_ROL: Record<RolUsuario, string> = {
+  admin: "Administrador",
+  secretaria: "Secretaría",
+  vendedor: "Ventas",
+  caja: "Caja",
+  bodeguero: "Bodega",
+};
 
 interface Datos {
+  productos: Producto[];
   notas: NotaEntrada[] | null;
-  productos: Producto[] | null;
+  salidasMes: Salida[];
+  facturasMes: Factura[] | null;
+  resumen: ResumenFacturacion | null;
+  movimientos: MovimientoInventario[];
 }
 
 /** Suma en centavos para no acumular errores de coma flotante. */
@@ -32,28 +52,36 @@ function saludo(hora: number) {
 }
 
 const fechaLarga = new Intl.DateTimeFormat("es-GT", { dateStyle: "full" });
+const nombreMes = new Intl.DateTimeFormat("es-GT", { month: "long" });
+const diaLocal = (d: Date) => d.toLocaleDateString("en-CA");
 
 export function InicioPanel() {
   const usuario = useUsuario();
   const rol = usuario?.rol;
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // La fecha se toma al llegar la sesión (en el navegador), no al generar la página en el servidor.
+  // La fecha se toma en el navegador al llegar la sesión, no al generar la página en el servidor.
   const [ahora, setAhora] = useState<Date | null>(null);
 
   useEffect(() => {
     if (!rol) return;
     let activo = true;
-    // Cada rol pide solo lo que puede ver.
+    const hoy = new Date();
+    const inicioMes = diaLocal(new Date(hoy.getFullYear(), hoy.getMonth(), 1));
+    const hace30 = diaLocal(new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() - 30));
+    const veFacturas = ROLES_FACTURAS.includes(rol);
     Promise.all([
-      ROLES_NOTAS.includes(rol) ? notasEntradaApi.listar() : Promise.resolve(null),
       productosApi.listar(),
+      ROLES_NOTAS.includes(rol) ? notasEntradaApi.listar() : Promise.resolve(null),
+      salidasApi.listar({ desde: inicioMes }),
+      veFacturas ? facturasApi.listar({ desde: inicioMes, estado: "vigente" }) : Promise.resolve(null),
+      veFacturas ? resumenFacturacionApi.ver() : Promise.resolve(null),
+      inventarioApi.movimientos({ desde: hace30 }),
     ])
-      .then(([notas, productos]) => {
-        if (activo) {
-          setDatos({ notas, productos });
-          setAhora(new Date());
-        }
+      .then(([productos, notas, salidasMes, facturasMes, resumen, movimientos]) => {
+        if (!activo) return;
+        setDatos({ productos, notas, salidasMes, facturasMes, resumen, movimientos });
+        setAhora(hoy);
       })
       .catch((e: Error) => {
         if (activo) setError(e.message);
@@ -63,153 +91,300 @@ export function InicioPanel() {
     };
   }, [rol]);
 
-  const cargando = !datos && !error;
   const notas = datos?.notas ?? null;
   const pendientes = notas?.filter((n) => n.estado === "pendiente") ?? [];
   const porFacturar = notas?.filter((n) => n.estado === "liberado" && !n.facturadoEn) ?? [];
-  const materiaActiva = datos?.productos?.filter((p) => p.activo).length ?? 0;
-  const recientes = notas?.slice(0, 5) ?? [];
+  const activos = datos?.productos.filter((p) => p.activo) ?? [];
+  const sinExistencia = activos.filter((p) => p.stock <= 0);
+  const bajos = activos.filter((p) => p.stock > 0 && p.stockMinimo > 0 && p.stock <= p.stockMinimo);
+  const sinPrecio = activos.filter((p) => !(p.precioVenta > 0));
+  const unidadesSalidas = datos?.salidasMes.reduce((s, x) => s + x.lineas.reduce((t, l) => t + l.cantidad, 0), 0) ?? 0;
+  const mes = ahora ? nombreMes.format(ahora) : "este mes";
+
+  // Lo que necesita atención, según lo que cada rol puede resolver.
+  const avisos: { texto: string; detalle: string; href: string; tono: "rojo" | "ambar" | "azul" }[] = [];
+  if (rol === "admin" && pendientes.length) {
+    avisos.push({ texto: `${pendientes.length} pedido${pendientes.length === 1 ? "" : "s"} por liberar`, detalle: "Cuando el piloto lo recoja, libéralo para sumarlo a la existencia.", href: "/liberar-pedidos", tono: "ambar" });
+  }
+  if ((rol === "admin" || rol === "secretaria" || rol === "caja") && porFacturar.length) {
+    avisos.push({ texto: `${porFacturar.length} pedido${porFacturar.length === 1 ? "" : "s"} sin factura de Cementos Progreso`, detalle: formatoQuetzales(sumar(porFacturar.map((n) => n.total))), href: "/facturacion", tono: "azul" });
+  }
+  if (datos?.resumen && datos.resumen.montoPorFacturar > 0) {
+    const n = datos.resumen.clientes.filter((c) => c.montoPorFacturar > 0).length;
+    avisos.push({ texto: `${formatoQuetzales(datos.resumen.montoPorFacturar)} por facturar a clientes`, detalle: `${n} cliente${n === 1 ? "" : "s"} con material despachado sin factura.`, href: "/facturas-clientes", tono: "ambar" });
+  }
+  if (sinExistencia.length) {
+    avisos.push({ texto: `${sinExistencia.length} materia${sinExistencia.length === 1 ? "" : "s"} prima${sinExistencia.length === 1 ? "" : "s"} sin existencia`, detalle: sinExistencia.slice(0, 4).map((p) => p.nombre).join(", ") + (sinExistencia.length > 4 ? "…" : ""), href: "/materia-prima", tono: "rojo" });
+  }
+  if (bajos.length) {
+    avisos.push({ texto: `${bajos.length} con existencia baja`, detalle: bajos.slice(0, 4).map((p) => `${p.nombre} (${formatoCantidad(p.stock)})`).join(", "), href: "/materia-prima", tono: "ambar" });
+  }
+  if ((rol === "admin" || rol === "secretaria") && sinPrecio.length) {
+    avisos.push({ texto: `${sinPrecio.length} materia${sinPrecio.length === 1 ? "" : "s"} prima${sinPrecio.length === 1 ? "" : "s"} sin precio de venta`, detalle: "Ponles precio para que la factura lo proponga y el resumen por cliente salga completo.", href: "/materia-prima", tono: "azul" });
+  }
 
   const accesos = [
-    rol && ROLES_REGISTRAR.includes(rol) && { href: "/notas-entrada", texto: "Nueva nota de entrada", principal: true },
+    (rol === "admin" || rol === "secretaria") && { href: "/notas-entrada", texto: "Nueva nota de entrada" },
+    (rol === "admin" || rol === "bodeguero") && { href: "/salidas", texto: "Registrar salida" },
+    (rol === "admin" || rol === "vendedor" || rol === "caja") && { href: "/facturas-clientes", texto: "Nueva factura" },
+    rol !== "bodeguero" && { href: "/clientes", texto: "Clientes" },
     rol === "admin" && { href: "/liberar-pedidos", texto: "Liberar pedidos" },
-    rol && ROLES_REGISTRAR.includes(rol) && { href: "/facturacion", texto: "Facturar" },
-    rol && ROLES_NOTAS.includes(rol) && { href: "/inventario-notas", texto: "Inventario de notas" },
-    { href: "/materia-prima", texto: "Materia prima" },
-  ].filter(Boolean) as { href: string; texto: string; principal?: boolean }[];
+    { href: "/control-mensual", texto: "Control mensual" },
+  ].filter(Boolean) as { href: string; texto: string }[];
+
+  // Existencia por categoría, en el orden de su primera materia prima.
+  const categorias = new Map<string, Producto[]>();
+  for (const p of [...activos].sort((a, b) => a.codigo.localeCompare(b.codigo))) {
+    const nombre = p.categoria?.nombre ?? "Sin categoría";
+    categorias.set(nombre, [...(categorias.get(nombre) ?? []), p]);
+  }
+  const recientes = (datos?.movimientos ?? []).slice(0, 8);
 
   return (
     <div className="flex flex-col gap-8">
-      <header>
-        <h1 className="text-2xl font-semibold tracking-tight">
-          {ahora ? saludo(ahora.getHours()) : "Inicio"}
-          {ahora && usuario ? `, ${usuario.nombre}` : ""}
-        </h1>
-        <p className="min-h-5 text-sm text-stone-600 first-letter:uppercase">{ahora ? fechaLarga.format(ahora) : ""}</p>
+      <header className="flex flex-wrap items-center gap-5 rounded-2xl border border-stone-200 bg-gradient-to-br from-amber-50 via-white to-stone-50 p-6 shadow-sm">
+        <LogoEmpresa className="hidden h-16 w-auto sm:block" />
+        <div className="mr-auto">
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {ahora ? saludo(ahora.getHours()) : "Inicio"}
+            {ahora && usuario ? `, ${usuario.nombre}` : ""}
+          </h1>
+          <p className="min-h-5 text-sm text-stone-600 first-letter:uppercase">{ahora ? fechaLarga.format(ahora) : ""}</p>
+        </div>
+        {rol && <span className="rounded-full bg-stone-800 px-3 py-1 text-xs font-medium text-white">{NOMBRE_ROL[rol]}</span>}
       </header>
 
-      {error && (
-        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-      )}
+      {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {notas && (
-          <Tarjeta
-            href={rol === "admin" ? "/liberar-pedidos" : "/inventario-notas"}
-            titulo="Pendientes de liberar"
-            valor={pendientes.length}
-            detalle={formatoQuetzales(sumar(pendientes.map((n) => n.total)))}
-            color="amber"
-          />
-        )}
-        {notas && (
-          <Tarjeta
-            href={rol && ROLES_FACTURACION.includes(rol) ? "/facturacion" : "/inventario-notas"}
-            titulo="Por facturar"
-            valor={porFacturar.length}
-            detalle={formatoQuetzales(sumar(porFacturar.map((n) => n.total)))}
-            color="sky"
-          />
-        )}
-        <Tarjeta
-          href="/materia-prima"
-          titulo="Materia prima activa"
-          valor={cargando ? "…" : materiaActiva}
-          detalle={cargando ? "" : `${datos?.productos?.length ?? 0} registradas en total`}
-          color="stone"
-        />
-      </section>
-
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_18rem] lg:items-start">
-        {notas ? (
-          <section className="flex flex-col gap-3">
-            <div className="flex items-end justify-between gap-3">
-              <h2 className="text-lg font-semibold">Últimos pedidos</h2>
-              <Link href="/inventario-notas" className="text-sm font-medium text-stone-700 hover:underline">
-                Ver todos →
-              </Link>
-            </div>
-            <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
-              {recientes.length === 0 ? (
-                <li className="px-4 py-6 text-center text-sm text-stone-500">Aún no hay pedidos registrados.</li>
-              ) : (
-                recientes.map((n) => (
-                  <li key={n.id} className="flex flex-wrap items-start justify-between gap-3 px-4 py-3">
-                    <div className="min-w-0">
-                      <div className="font-mono text-sm font-medium">{n.numeroPedido}</div>
-                      <div className="truncate text-xs text-stone-500">
-                        {n.lineas.map((l) => `${l.cantidad.toLocaleString("es-GT")} ${l.producto.nombre}`).join(" · ")}
-                      </div>
-                      <div className="text-xs text-stone-400">{formatoDia(n.fechaPedido)}</div>
-                    </div>
-                    <div className="flex items-start gap-4">
-                      <span className="text-sm font-semibold tabular-nums">{formatoQuetzales(n.total)}</span>
-                      <EstadoNota nota={n} />
-                    </div>
-                  </li>
-                ))
-              )}
-            </ul>
+      {!datos && !error ? (
+        <p className="text-sm text-stone-500">Cargando…</p>
+      ) : datos ? (
+        <>
+          {/* Lo del mes en curso */}
+          <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Cifra
+              href="/salidas"
+              titulo={`Salidas de ${mes}`}
+              valor={formatoCantidad(datos.salidasMes.length)}
+              detalle={`${formatoCantidad(unidadesSalidas)} unidades despachadas`}
+              color="border-l-stone-600"
+            />
+            {datos.facturasMes && (
+              <Cifra
+                href="/facturas-clientes"
+                titulo={`Facturado en ${mes}`}
+                valor={formatoQuetzales(sumar(datos.facturasMes.map((f) => f.total)))}
+                detalle={`${datos.facturasMes.length} factura${datos.facturasMes.length === 1 ? "" : "s"} a clientes`}
+                color="border-l-green-600"
+              />
+            )}
+            {notas && (
+              <Cifra
+                href={rol === "admin" ? "/liberar-pedidos" : "/inventario-notas"}
+                titulo="Pedidos por liberar"
+                valor={formatoCantidad(pendientes.length)}
+                detalle={formatoQuetzales(sumar(pendientes.map((n) => n.total)))}
+                color="border-l-amber-500"
+              />
+            )}
+            {notas && (
+              <Cifra
+                href={rol === "bodeguero" ? "/inventario-notas" : "/facturacion"}
+                titulo="Pedidos por facturar"
+                valor={formatoCantidad(porFacturar.length)}
+                detalle={formatoQuetzales(sumar(porFacturar.map((n) => n.total)))}
+                color="border-l-sky-500"
+              />
+            )}
           </section>
-        ) : (
-          <div />
-        )}
 
-        <section className="flex flex-col gap-3">
-          <h2 className="text-lg font-semibold">Accesos rápidos</h2>
-          <div className="flex flex-col gap-2">
-            {accesos.map((a) => (
-              <Link
-                key={a.href}
-                href={a.href}
-                className={
-                  a.principal
-                    ? "rounded-md bg-stone-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-700"
-                    : "rounded-md border border-stone-300 bg-white px-4 py-2.5 text-sm text-stone-700 hover:bg-stone-50"
-                }
-              >
-                {a.principal ? "+ " : ""}
-                {a.texto}
-              </Link>
-            ))}
+          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
+            <div className="flex flex-col gap-8">
+              {/* Existencia por categoría */}
+              <section className="flex flex-col gap-3">
+                <div className="flex items-end justify-between gap-3">
+                  <h2 className="text-lg font-semibold">Existencia en bodega</h2>
+                  <Link href="/materia-prima" className="text-sm font-medium text-stone-700 hover:underline">
+                    Materia prima →
+                  </Link>
+                </div>
+                {categorias.size === 0 ? (
+                  <p className="rounded-xl border border-stone-200 bg-white px-4 py-6 text-center text-sm text-stone-500">Aún no hay materia prima registrada.</p>
+                ) : (
+                  <div className="columns-1 gap-3 sm:columns-2">
+                    {[...categorias.entries()].map(([nombre, productos]) => (
+                      <div key={nombre} className="mb-3 break-inside-avoid rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+                        <div className="mb-2 flex items-baseline justify-between">
+                          <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{nombre}</h3>
+                          <span className="text-xs text-stone-400">{formatoCantidad(productos.reduce((s, p) => s + p.stock, 0))} en total</span>
+                        </div>
+                        <ul className="flex flex-col gap-1.5">
+                          {productos.map((p) => {
+                            const estado = p.stock <= 0 ? "sin" : p.stockMinimo > 0 && p.stock <= p.stockMinimo ? "bajo" : "ok";
+                            const maximo = Math.max(...productos.map((x) => x.stock), 1);
+                            return (
+                              <li key={p.id} className="text-sm">
+                                <div className="flex justify-between gap-2">
+                                  <span className="truncate" title={`${p.codigo} · ${p.nombre}`}>{p.nombre}</span>
+                                  <span className={`shrink-0 font-medium tabular-nums ${estado === "sin" ? "text-red-600" : estado === "bajo" ? "text-amber-700" : "text-stone-800"}`}>
+                                    {formatoCantidad(p.stock)}
+                                  </span>
+                                </div>
+                                <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-stone-100" aria-hidden>
+                                  <div
+                                    className={`h-full rounded-full ${estado === "sin" ? "bg-red-500" : estado === "bajo" ? "bg-amber-500" : "bg-stone-500"}`}
+                                    style={{ width: `${Math.max(0, (p.stock / maximo) * 100)}%` }}
+                                  />
+                                </div>
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </section>
+
+              {/* Actividad reciente */}
+              <section className="flex flex-col gap-3">
+                <div className="flex items-end justify-between gap-3">
+                  <h2 className="text-lg font-semibold">Movimientos recientes</h2>
+                  <Link href="/movimientos" className="text-sm font-medium text-stone-700 hover:underline">
+                    Ver todos →
+                  </Link>
+                </div>
+                <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
+                  {recientes.length === 0 ? (
+                    <li className="px-4 py-6 text-center text-sm text-stone-500">No hay movimientos en los últimos 30 días.</li>
+                  ) : (
+                    recientes.map((m) => <FilaMovimiento key={m.id} m={m} />)
+                  )}
+                </ul>
+              </section>
+            </div>
+
+            <aside className="flex flex-col gap-6">
+              <section className="flex flex-col gap-3">
+                <h2 className="text-lg font-semibold">Para atender</h2>
+                {avisos.length === 0 ? (
+                  <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">Todo al día. No hay nada pendiente.</p>
+                ) : (
+                  <ul className="flex flex-col gap-2">
+                    {avisos.map((a) => (
+                      <li key={a.texto}>
+                        <Link
+                          href={a.href}
+                          className={`block rounded-xl border px-4 py-3 text-sm transition hover:shadow ${
+                            a.tono === "rojo"
+                              ? "border-red-200 bg-red-50 text-red-900"
+                              : a.tono === "ambar"
+                                ? "border-amber-200 bg-amber-50 text-amber-900"
+                                : "border-sky-200 bg-sky-50 text-sky-900"
+                          }`}
+                        >
+                          <div className="font-semibold">{a.texto}</div>
+                          <div className="mt-0.5 line-clamp-2 text-xs opacity-80">{a.detalle}</div>
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="flex flex-col gap-3">
+                <h2 className="text-lg font-semibold">Accesos rápidos</h2>
+                <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
+                  {accesos.map((a, i) => (
+                    <Link
+                      key={a.href + a.texto}
+                      href={a.href}
+                      className={
+                        i === 0
+                          ? "rounded-md bg-stone-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-700"
+                          : "rounded-md border border-stone-300 bg-white px-4 py-2.5 text-sm text-stone-700 hover:bg-stone-50"
+                      }
+                    >
+                      {a.texto}
+                    </Link>
+                  ))}
+                </div>
+              </section>
+
+              {notas && notas.length > 0 && (
+                <section className="flex flex-col gap-3">
+                  <div className="flex items-end justify-between gap-3">
+                    <h2 className="text-lg font-semibold">Últimos pedidos</h2>
+                    <Link href="/inventario-notas" className="text-sm font-medium text-stone-700 hover:underline">
+                      Ver →
+                    </Link>
+                  </div>
+                  <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white text-sm shadow-sm">
+                    {notas.slice(0, 4).map((n) => (
+                      <li key={n.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                        <div className="min-w-0">
+                          <div className="font-mono font-medium">{n.numeroPedido}</div>
+                          <div className="text-xs text-stone-500">{formatoDia(n.fechaPedido)}</div>
+                        </div>
+                        <div className="text-right">
+                          <div className="font-semibold tabular-nums">{formatoQuetzales(n.total)}</div>
+                          <div className="text-xs text-stone-500">
+                            {n.estado === "pendiente" ? "Pendiente" : n.facturadoEn ? "Facturado" : "Por facturar"}
+                          </div>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              )}
+            </aside>
           </div>
-        </section>
-      </div>
+
+        </>
+      ) : null}
     </div>
   );
 }
 
-const COLORES = {
-  amber: "border-l-amber-500",
-  sky: "border-l-sky-500",
-  green: "border-l-green-600",
-  stone: "border-l-stone-500",
-};
-
-function Tarjeta({
-  href,
-  titulo,
-  valor,
-  detalle,
-  color,
-}: {
-  href: string;
-  titulo: string;
-  valor: string | number;
-  detalle: string;
-  color: keyof typeof COLORES;
-}) {
+function Cifra({ href, titulo, valor, detalle, color }: { href: string; titulo: string; valor: string; detalle: string; color: string }) {
   return (
-    <Link
-      href={href}
-      className={`group flex flex-col gap-1 rounded-xl border border-l-4 border-stone-200 bg-white p-5 shadow-sm transition hover:shadow-md ${COLORES[color]}`}
-    >
-      <span className="text-xs font-medium tracking-wide text-stone-500 uppercase">{titulo}</span>
-      <span className="text-3xl font-semibold tabular-nums text-stone-900">
-        {typeof valor === "number" ? valor.toLocaleString("es-GT") : valor}
-      </span>
-      <span className="line-clamp-2 text-xs text-stone-500">{detalle}</span>
-      <span className="mt-1 text-xs font-medium text-stone-700 opacity-0 transition group-hover:opacity-100">Ver →</span>
+    <Link href={href} className={`group flex flex-col gap-1 rounded-xl border border-l-4 border-stone-200 bg-white p-4 shadow-sm transition hover:shadow-md ${color}`}>
+      <span className="text-xs font-medium tracking-wide text-stone-500 uppercase first-letter:uppercase">{titulo}</span>
+      <span className="truncate text-2xl font-semibold tabular-nums text-stone-900">{valor}</span>
+      <span className="truncate text-xs text-stone-500">{detalle}</span>
     </Link>
+  );
+}
+
+const TIPOS = {
+  compra: { texto: "Entrada", clase: "bg-green-100 text-green-800" },
+  salida: { texto: "Salida", clase: "bg-stone-200 text-stone-700" },
+  ajuste: { texto: "Ajuste", clase: "bg-sky-100 text-sky-800" },
+} as const;
+
+function FilaMovimiento({ m }: { m: MovimientoInventario }) {
+  const tipo = TIPOS[m.tipo];
+  const origen = m.nota
+    ? `Pedido ${m.nota.numeroPedido}`
+    : m.salida
+      ? `${formatoSalida(m.salida.numero)} · ${m.salida.cliente.nombre}`
+      : (m.motivo ?? "Conteo físico");
+  return (
+    <li className="flex items-center gap-3 px-4 py-2.5 text-sm">
+      <span className={`w-16 shrink-0 rounded-full px-2 py-0.5 text-center text-xs font-medium ${tipo.clase}`}>{tipo.texto}</span>
+      <div className="min-w-0 flex-1">
+        <div className="truncate font-medium">{m.producto.nombre}</div>
+        <div className="truncate text-xs text-stone-500">
+          {formatoDia(m.fecha)} · {origen}
+        </div>
+      </div>
+      <div className="text-right">
+        <div className={`font-semibold tabular-nums ${m.cantidad < 0 ? "text-stone-700" : "text-green-700"}`}>
+          {m.cantidad > 0 ? "+" : ""}
+          {formatoCantidad(m.cantidad)}
+        </div>
+        <div className="text-xs text-stone-400">quedan {formatoCantidad(m.stockResultante)}</div>
+      </div>
+    </li>
   );
 }

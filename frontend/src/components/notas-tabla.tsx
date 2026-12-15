@@ -10,12 +10,26 @@ interface Props {
   acciones?: (nota: NotaEntrada) => ReactNode;
 }
 
-export function EstadoNota({ nota }: { nota: NotaEntrada }) {
+/** compacto: solo la etiqueta y una línea, para listas cortas. */
+export function EstadoNota({ nota, compacto = false }: { nota: NotaEntrada; compacto?: boolean }) {
   if (nota.estado === "pendiente") {
     return (
       <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">
         Pendiente
       </span>
+    );
+  }
+  if (compacto) {
+    const fecha = nota.facturadoEn ? nota.facturaFecha && formatoDia(nota.facturaFecha) : nota.liberadoEn && formatoFecha(nota.liberadoEn);
+    return (
+      <div>
+        <span
+          className={`rounded-full px-2 py-0.5 text-xs font-medium ${nota.facturadoEn ? "bg-sky-100 text-sky-800" : "bg-green-100 text-green-800"}`}
+        >
+          {nota.facturadoEn ? "Facturado" : "Liberado"}
+        </span>
+        {fecha && <div className="mt-1 text-xs text-stone-500">{fecha}</div>}
+      </div>
     );
   }
   if (nota.facturadoEn) {

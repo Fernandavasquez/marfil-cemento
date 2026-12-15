@@ -12,7 +12,7 @@ import {
 import { formatoQuetzales } from "@/lib/formato";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
-import { NotasTabla } from "./notas-tabla";
+import { NotasListaCompacta } from "./notas-lista-compacta";
 import { reporteNotas } from "@/lib/reportes";
 
 const VISTAS: { valor: EstadoNotaEntrada; texto: string }[] = [
@@ -194,7 +194,7 @@ export function LiberarPedidosPanel() {
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
       )}
 
-      <NotasTabla
+      <NotasListaCompacta
         notas={notas}
         cargando={cargando}
         vacio={

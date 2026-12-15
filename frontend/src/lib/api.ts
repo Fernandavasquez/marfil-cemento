@@ -408,7 +408,7 @@ export interface MovimientoInventario {
 }
 
 export const inventarioApi = {
-  movimientos: (filtro: FiltroFechas & { productoId?: string; tipo?: TipoMovimiento } = {}) =>
+  movimientos: (filtro: FiltroFechas & { productoId?: string; tipo?: TipoMovimiento; notaId?: string } = {}) =>
     request<MovimientoInventario[]>(`/inventario/movimientos${consulta(filtro)}`),
   ajustar: (data: { productoId: string; existencia: number; fecha?: string; motivo?: string }) =>
     request<MovimientoInventario>("/inventario/ajustes", {

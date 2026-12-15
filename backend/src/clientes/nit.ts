@@ -7,21 +7,9 @@ export function normalizarNit(valor: string): string {
 }
 
 /**
- * Valida un NIT ya normalizado. Acepta:
- * - C/F (consumidor final);
- * - un CUI de 13 dígitos (la SAT lo acepta como NIT);
- * - un NIT con su dígito verificador (0-9 o K), calculado con módulo 11.
+ * Revisa solo la forma de un NIT ya normalizado (no el dígito verificador):
+ * C/F, o de 1 a 13 dígitos con una K opcional al final.
  */
 export function nitValido(nit: string): boolean {
-  if (nit === CONSUMIDOR_FINAL) return true;
-  if (/^\d{13}$/.test(nit)) return true;
-  if (!/^\d{1,12}[\dK]$/.test(nit)) return false;
-  const cuerpo = nit.slice(0, -1);
-  const verificador = nit.slice(-1);
-  let suma = 0;
-  for (let i = 0; i < cuerpo.length; i++) {
-    suma += Number(cuerpo[cuerpo.length - 1 - i]) * (i + 2);
-  }
-  const calculado = (11 - (suma % 11)) % 11;
-  return verificador === (calculado === 10 ? 'K' : String(calculado));
+  return nit === CONSUMIDOR_FINAL || /^\d{1,13}K?$/.test(nit);
 }

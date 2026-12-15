@@ -571,11 +571,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// NIT con dígito verificador válido (módulo 11), distinto en cada corrida.",
-                  "const cuerpo = String(Date.now()).slice(-8);",
-                  "let suma = 0; for (let i = 0; i < cuerpo.length; i++) suma += Number(cuerpo[cuerpo.length - 1 - i]) * (i + 2);",
-                  "const v = (11 - (suma % 11)) % 11;",
-                  "pm.collectionVariables.set('clienteNit', cuerpo + '-' + (v === 10 ? 'K' : v));"
+                  "// NIT distinto en cada corrida (no se revisa el dígito verificador).",
+                  "pm.collectionVariables.set('clienteNit', String(Date.now()).slice(-8) + '-K');"
                 ]
               }
             },
@@ -636,7 +633,7 @@
           }
         },
         {
-          "name": "NIT con verificador incorrecto (400)",
+          "name": "NIT con letras (400)",
           "event": [
             {
               "listen": "test",
@@ -660,7 +657,7 @@
             "url": "{{baseUrl}}/clientes",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Otro\",\n  \"nit\": \"1234561\"\n}"
+              "raw": "{\n  \"nombre\": \"Otro\",\n  \"nit\": \"ABC123\"\n}"
             }
           }
         },

@@ -38,3 +38,12 @@ export function formatoNit(nit: string): string {
   if (nit === "C/F" || /^\d{13}$/.test(nit) || nit.length < 2) return nit;
   return `${nit.slice(0, -1)}-${nit.slice(-1)}`;
 }
+
+/**
+ * Misma regla que el backend: C/F, o de 1 a 13 dígitos con una K opcional al final.
+ * No revisa el dígito verificador. Acepta guiones, espacios y minúsculas.
+ */
+export function nitValido(valor: string): boolean {
+  const nit = valor.toUpperCase().replace(/[\s.-]/g, "");
+  return nit === "CF" || nit === "C/F" || /^\d{1,13}K?$/.test(nit);
+}

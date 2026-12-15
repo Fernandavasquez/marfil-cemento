@@ -17,23 +17,18 @@ describe('NIT', () => {
     expect(normalizarNit('C.F.')).toBe('C/F');
   });
 
-  it('revisa el dígito verificador con módulo 11', () => {
-    // 1·7+2·6+3·5+4·4+5·3+6·2 = 77 → 77 % 11 = 0 → (11-0) % 11 = 0
-    expect(nitValido('1234560')).toBe(true);
-    expect(nitValido('1234561')).toBe(false);
-    // 1·4+2·3+3·2 = 16 → 16 % 11 = 5 → 11-5 = 6
-    expect(nitValido('1236')).toBe(true);
-    // 9·3+1·2 = 29 → 29 % 11 = 7 → 11-7 = 4
-    expect(nitValido('914')).toBe(true);
-    // 6·2 = 12 → 12 % 11 = 1 → 11-1 = 10, que se escribe K
-    expect(nitValido('6K')).toBe(true);
-    expect(nitValido('60')).toBe(false);
+  it('no revisa el dígito verificador: cualquier número sirve', () => {
+    expect(nitValido('12345678')).toBe(true);
+    expect(nitValido('1234561')).toBe(true);
+    expect(nitValido('2345K')).toBe(true);
   });
 
-  it('acepta C/F y un CUI de 13 dígitos; rechaza letras sueltas', () => {
+  it('acepta C/F y un CUI de 13 dígitos; rechaza letras y largos de más', () => {
     expect(nitValido('C/F')).toBe(true);
     expect(nitValido('1234567890101')).toBe(true);
     expect(nitValido('12A4')).toBe(false);
+    expect(nitValido('K')).toBe(false);
+    expect(nitValido('12345678901234')).toBe(false);
     expect(nitValido('')).toBe(false);
   });
 });
@@ -60,9 +55,12 @@ describe('ClientesService', () => {
     });
   });
 
-  it('rechaza un NIT con verificador incorrecto', async () => {
+  it('acepta cualquier número de NIT y rechaza letras', async () => {
     const { service, repo } = crear();
-    await expect(service.create({ nombre: 'Ana', nit: '123456-1' })).rejects.toThrow(BadRequestException);
+    await service.create({ nombre: 'Ana', nit: '12345678' });
+    expect(repo.save.mock.calls[0][0]).toMatchObject({ nit: '12345678' });
+    repo.save.mockClear();
+    await expect(service.create({ nombre: 'Ana', nit: 'ABC123' })).rejects.toThrow(BadRequestException);
     expect(repo.save).not.toHaveBeenCalled();
   });
 

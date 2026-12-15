@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { clientesApi, type Cliente, type RolUsuario } from "@/lib/api";
-import { formatoNit } from "@/lib/formato";
+import { formatoNit, nitValido } from "@/lib/formato";
 import { reporteClientes } from "@/lib/reportes";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
@@ -14,7 +14,8 @@ const GESTIONAN: RolUsuario[] = ["admin", "secretaria", "vendedor", "caja"];
 const simple = (texto: string) =>
   texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
-const VACIO = { nombre: "", nit: "", telefono: "", direccion: "" };
+/** Un cliente nuevo empieza como consumidor final (C/F); se cambia si tiene NIT. */
+const VACIO = { nombre: "", nit: "C/F", telefono: "", direccion: "" };
 
 export function ClientesPanel() {
   const usuario = useUsuario();
@@ -31,6 +32,8 @@ export function ClientesPanel() {
   const [datos, setDatos] = useState(VACIO);
   const [buscar, setBuscar] = useState("");
   const [verInactivos, setVerInactivos] = useState(false);
+  /** El aviso del NIT se muestra al salir del campo o al intentar guardar, no mientras se empieza a escribir. */
+  const [revisarNit, setRevisarNit] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -74,10 +77,12 @@ export function ClientesPanel() {
   function limpiar() {
     setEditando(null);
     setDatos(VACIO);
+    setRevisarNit(false);
   }
 
   function empezarEdicion(c: Cliente) {
     setEditando(c);
+    setRevisarNit(false);
     setDatos({ nombre: c.nombre, nit: formatoNit(c.nit), telefono: c.telefono ?? "", direccion: c.direccion ?? "" });
     setError(null);
     setExito(null);
@@ -86,13 +91,20 @@ export function ClientesPanel() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // NIT vacío = consumidor final.
+    const nit = datos.nit.trim() === "" ? "C/F" : datos.nit;
+    if (!nitValido(nit)) {
+      setRevisarNit(true);
+      document.getElementById("cliente-nit")?.focus();
+      return;
+    }
     setGuardando(true);
     try {
       if (editando) {
-        await clientesApi.actualizar(editando.id, datos);
+        await clientesApi.actualizar(editando.id, { ...datos, nit });
         setExito(`Cliente ${datos.nombre.trim()} actualizado.`);
       } else {
-        await clientesApi.crear(datos);
+        await clientesApi.crear({ ...datos, nit });
         setExito(`Cliente ${datos.nombre.trim()} agregado.`);
       }
       setError(null);
@@ -156,6 +168,7 @@ export function ClientesPanel() {
     "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
   const etiqueta = "flex flex-col gap-1 text-xs font-medium text-stone-600";
   const inactivos = clientes.filter((c) => !c.activo).length;
+  const nitMalo = revisarNit && !nitValido(datos.nit);
 
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[22rem_1fr] lg:items-start">
@@ -171,24 +184,50 @@ export function ClientesPanel() {
               <input value={datos.nombre} onChange={cambiar("nombre")} required maxLength={120} placeholder="Ej. Ferretería López" className={input} />
             </label>
             <label className={etiqueta}>
-              NIT
+              <span className="flex items-center justify-between">
+                NIT
+                {datos.nit.toUpperCase().replace(/[\s.]/g, "") !== "C/F" && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setDatos((d) => ({ ...d, nit: "C/F" }));
+                      setRevisarNit(false);
+                    }}
+                    className="font-normal text-stone-600 underline hover:text-stone-900"
+                  >
+                    Usar C/F
+                  </button>
+                )}
+              </span>
               <input
+                id="cliente-nit"
                 value={datos.nit}
                 onChange={cambiar("nit")}
-                required
+                onBlur={() => setRevisarNit(datos.nit.trim() !== "")}
+                onFocus={(e) => e.target.select()}
                 maxLength={20}
-                placeholder="1234567-8 o C/F"
+                placeholder="1234567-9 o C/F"
                 autoComplete="off"
-                className={`${input} uppercase`}
+                aria-invalid={nitMalo}
+                aria-describedby="cliente-nit-ayuda"
+                className={`${input} uppercase ${nitMalo ? "border-red-400 focus:border-red-500" : ""}`}
               />
-              <span className="font-normal text-stone-400">Con o sin guion. C/F para consumidor final.</span>
+              <span id="cliente-nit-ayuda" className={`font-normal ${nitMalo ? "text-red-600" : "text-stone-400"}`}>
+                {nitMalo
+                  ? "El NIT solo puede tener números, con una K opcional al final (o C/F)."
+                  : "Viene con C/F (consumidor final). Si el cliente tiene NIT, escríbelo encima, con o sin guion."}
+              </span>
             </label>
             <label className={etiqueta}>
-              Teléfono <span className="font-normal text-stone-400">(opcional)</span>
+              <span>
+                Teléfono <span className="font-normal text-stone-400">(opcional)</span>
+              </span>
               <input value={datos.telefono} onChange={cambiar("telefono")} type="tel" maxLength={20} placeholder="5555-1234" className={input} />
             </label>
             <label className={etiqueta}>
-              Dirección <span className="font-normal text-stone-400">(opcional)</span>
+              <span>
+                Dirección <span className="font-normal text-stone-400">(opcional)</span>
+              </span>
               <textarea value={datos.direccion} onChange={cambiar("direccion")} maxLength={200} rows={2} placeholder="Para entregas" className={input} />
             </label>
             <div className="flex gap-3">

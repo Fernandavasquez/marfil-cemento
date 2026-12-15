@@ -70,7 +70,7 @@ export class ClientesService {
     }
   }
 
-  /** Limpia espacios, normaliza y valida el NIT. */
+  /** Limpia espacios, normaliza el NIT y revisa su forma. */
   private limpiar(dto: UpdateClienteDto): Partial<Cliente> {
     const datos: Partial<Cliente> = {};
     if (dto.nombre !== undefined) {
@@ -81,7 +81,7 @@ export class ClientesService {
       datos.nit = normalizarNit(dto.nit);
       if (!nitValido(datos.nit)) {
         throw new BadRequestException(
-          `El NIT ${dto.nit.trim()} no es válido: revisa los dígitos y el verificador (o usa C/F).`,
+          `El NIT ${dto.nit.trim()} no es válido: solo números, con una K opcional al final (o C/F).`,
         );
       }
     }

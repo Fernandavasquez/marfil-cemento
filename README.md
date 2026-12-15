@@ -97,7 +97,7 @@ Los montos están en quetzales (GTQ).
 | PATCH  | `/api/bancos/:id`     | Editar nombre o cantidad, o activar/desactivar (admin, secretaria) |
 | DELETE | `/api/bancos/:id`     | Eliminar banco (admin) |
 | GET    | `/api/clientes`       | Listar clientes (todos los roles) |
-| POST   | `/api/clientes`       | Agregar cliente: nombre, NIT (se revisa el dígito verificador; C/F o CUI de 13 dígitos también), teléfono y dirección opcionales (admin, secretaria, vendedor, caja) |
+| POST   | `/api/clientes`       | Agregar cliente: nombre, NIT (solo números con K opcional, o C/F; no se repite salvo C/F), teléfono y dirección opcionales (admin, secretaria, vendedor, caja) |
 | PATCH  | `/api/clientes/:id`   | Editar o activar/desactivar cliente (admin, secretaria, vendedor, caja) |
 | DELETE | `/api/clientes/:id`   | Eliminar cliente sin salidas ni facturas (admin) |
 | GET    | `/api/productos`      | Listar materia prima |

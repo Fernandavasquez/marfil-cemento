@@ -20,7 +20,7 @@ export class Cliente {
   @Column({ type: 'varchar', length: 120 })
   nombre: string;
 
-  /** NIT sin guiones ni espacios (p. ej. 1234567K), CUI de 13 dígitos o C/F. */
+  /** NIT sin guiones ni espacios (p. ej. 1234567K o un CUI de 13 dígitos) o C/F. */
   @Column({ type: 'varchar', length: 15 })
   nit: string;
 

@@ -6,7 +6,7 @@ export class CreateClienteDto {
   @MaxLength(120)
   nombre: string;
 
-  /** NIT con o sin guion (1234567-K), CUI de 13 dígitos o C/F. El servicio revisa el dígito verificador. */
+  /** NIT con o sin guion (1234567-K), CUI de 13 dígitos o C/F. El servicio revisa su forma. */
   @IsString()
   @IsNotEmpty({ message: 'Ingresa el NIT o C/F' })
   @MaxLength(20)

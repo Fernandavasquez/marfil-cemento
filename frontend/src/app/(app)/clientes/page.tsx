@@ -6,7 +6,7 @@ export default function ClientesPage() {
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Clientes</h1>
         <p className="text-sm text-stone-600">
-          A quién se le despacha y se le factura. El NIT se revisa con su dígito verificador; usa C/F para consumidor final.
+          A quién se le despacha y se le factura. Un cliente nuevo viene como C/F (consumidor final); si tiene NIT, escríbelo.
         </p>
       </header>
       <ClientesPanel />

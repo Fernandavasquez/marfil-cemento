@@ -51,8 +51,10 @@ export function calcularFila(m: MovimientosProducto, facturado: number, restante
     total,
     final: total - m.ventas + m.ajustes,
     facturado,
-    porSacar: m.ventas - facturado,
+    // Lo facturado que los clientes aún no sacan de bodega.
+    porSacar: facturado - m.ventas,
     restanteAnterior: restante,
-    pendiente: restante + m.ventas - facturado,
+    // Restante anterior − por sacar (6,550 − 5,979 = 571).
+    pendiente: restante - (facturado - m.ventas),
   };
 }

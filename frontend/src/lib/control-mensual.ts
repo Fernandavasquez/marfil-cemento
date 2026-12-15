@@ -31,9 +31,9 @@ export const CONCEPTOS: Concepto[] = [
   { clave: "ajustes", titulo: () => "Ajustes del mes", fondo: "DDEBF7", ayuda: "Correcciones por conteo físico después del día 1" },
   { clave: "final", titulo: (c) => `Inventario ${formatoDia(c.hasta)}`, fondo: "FFFFFF", ayuda: "Total − ventas reales (± ajustes)" },
   { clave: "facturado", titulo: () => "Total ya facturado", fondo: "FFFF00", ayuda: "Cantidades de las facturas a clientes vigentes del mes" },
-  { clave: "porSacar", titulo: () => "Por sacar", fondo: "92D050", ayuda: "Ventas − facturado. Negativo: se facturó más de lo que salió" },
+  { clave: "porSacar", titulo: () => "Por sacar", fondo: "92D050", ayuda: "Total ya facturado − ventas reales: lo facturado que aún no sale de bodega. Negativo: salió más de lo facturado" },
   { clave: "restanteAnterior", titulo: () => "Restante del mes anterior", fondo: "FF0000", fuerte: true, ayuda: "Pendiente de facturación con que cerró el mes anterior" },
-  { clave: "pendiente", titulo: () => "Pendiente de facturación", fondo: "FFFFFF", ayuda: "Restante anterior + ventas − facturado" },
+  { clave: "pendiente", titulo: () => "Pendiente de facturación", fondo: "FFFFFF", ayuda: "Restante del mes anterior − por sacar" },
 ];
 
 /** Las filas que se muestran: "Ajustes del mes" solo si hubo alguno. */

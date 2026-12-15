@@ -2111,8 +2111,8 @@
                   "pm.test('Cada materia prima cumple las fórmulas', () => c.categorias.forEach((cat) => cat.productos.forEach((p) => {",
                   "  pm.expect(p.total).to.eql(p.inicial + p.compras);",
                   "  pm.expect(p.final).to.eql(p.total - p.ventas + p.ajustes);",
-                  "  pm.expect(p.porSacar).to.eql(p.ventas - p.facturado);",
-                  "  pm.expect(p.pendiente).to.eql(p.restanteAnterior + p.ventas - p.facturado);",
+                  "  pm.expect(p.porSacar).to.eql(p.facturado - p.ventas);",
+                  "  pm.expect(p.pendiente).to.eql(p.restanteAnterior - p.porSacar);",
                   "})));"
                 ]
               }

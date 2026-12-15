@@ -15,7 +15,7 @@ describe('calcularFila (números de la hoja de noviembre 2026)', () => {
       ajustes: 0,
       final: 1541,
       facturado: 42805,
-      porSacar: -5979,
+      porSacar: 5979,
       restanteAnterior: 6550,
       pendiente: 571,
     });
@@ -25,13 +25,13 @@ describe('calcularFila (números de la hoja de noviembre 2026)', () => {
     expect(calcularFila({ inicial: 722, compras: 6580, ventas: 6715, ajustes: 0 }, 7853, 1571)).toMatchObject({
       total: 7302,
       final: 587,
-      porSacar: -1138,
+      porSacar: 1138,
       pendiente: 433,
     });
     expect(calcularFila({ inicial: 4550, compras: 4320, ventas: 7181, ajustes: 0 }, 9686, 10220)).toMatchObject({
       total: 8870,
       final: 1689,
-      porSacar: -2505,
+      porSacar: 2505,
       pendiente: 7715,
     });
   });

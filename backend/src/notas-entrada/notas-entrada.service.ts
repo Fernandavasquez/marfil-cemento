@@ -44,14 +44,14 @@ export class NotasEntradaService {
     private readonly inventario: InventarioService,
   ) {}
 
-  /** Registra el pedido y descuenta su total del banco, todo en una transacción. */
+  /** Registra el pedido con el banco del que se paga. */
   async create(dto: CreateNotaEntradaDto, usuario: Usuario): Promise<NotaEntrada> {
     const { lineas, bancoId, ...datos } = dto;
     validarFecha(dto.fechaPedido, 'del pedido');
     const nuevas = await this.armarLineas(lineas);
     const total = calcularTotal(nuevas.map((l) => l.subtotal));
     const id = await this.notasRepo.manager.transaction(async (manager) => {
-      const banco = await this.bancos.descontar(manager, bancoId, total);
+      const banco = await this.bancos.paraPedido(manager, bancoId);
       const repo = manager.getRepository(NotaEntrada);
       const nota = repo.create({
         ...datos,
@@ -90,8 +90,7 @@ export class NotasEntradaService {
   }
 
   /**
-   * Edita un pedido pendiente. Si cambian las líneas o el banco, devuelve el pago
-   * anterior y descuenta el nuevo; las líneas se reemplazan todas. O cambia todo o nada.
+   * Edita un pedido pendiente; las líneas se reemplazan todas. O cambia todo o nada.
    */
   async update(id: string, dto: UpdateNotaEntradaDto): Promise<NotaEntrada> {
     const actual = await this.findOne(id);
@@ -109,17 +108,8 @@ export class NotasEntradaService {
       const total = nuevas ? calcularTotal(nuevas.map((l) => l.subtotal)) : totalAnterior;
       const bancoNuevo = bancoId ?? bancoAnterior;
       let nombreBanco = nota.banco;
-      if (bancoNuevo !== bancoAnterior || total !== totalAnterior) {
-        if (bancoAnterior) await this.bancos.devolver(manager, bancoAnterior, totalAnterior);
-        if (bancoNuevo) {
-          const banco = await this.bancos.descontar(
-            manager,
-            bancoNuevo,
-            total,
-            bancoNuevo === bancoAnterior,
-          );
-          nombreBanco = banco.nombre;
-        }
+      if (bancoId && bancoId !== bancoAnterior) {
+        nombreBanco = (await this.bancos.paraPedido(manager, bancoId)).nombre;
       }
       if (nuevas) await manager.delete(NotaEntradaLinea, { nota: { id } });
       const repo = manager.getRepository(NotaEntrada);
@@ -215,12 +205,11 @@ export class NotasEntradaService {
     return this.findOne(id);
   }
 
-  /** Elimina un pedido pendiente y devuelve su pago al banco. */
+  /** Elimina un pedido pendiente. */
   async remove(id: string): Promise<void> {
     await this.notasRepo.manager.transaction(async (manager) => {
-      const nota = await this.bloquear(manager, id, 'eliminar');
+      await this.bloquear(manager, id, 'eliminar');
       await manager.delete(NotaEntrada, { id });
-      if (nota.bancoId) await this.bancos.devolver(manager, nota.bancoId, nota.total);
     });
   }
 

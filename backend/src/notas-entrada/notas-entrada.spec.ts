@@ -63,7 +63,7 @@ describe('NotasEntradaService.create (varias materias primas)', () => {
       findOne: vi.fn(async (id: string) => [cemento, cal, arena].find((p) => p.id === id)!),
     };
     const bancos = {
-      descontar: vi.fn(async () => ({ id: 'banco-bi', nombre: 'BI' })),
+      paraPedido: vi.fn(async () => ({ id: 'banco-bi', nombre: 'BI' })),
     };
     const service = new NotasEntradaService(
       repo as unknown as Repository<NotaEntrada>,
@@ -74,13 +74,13 @@ describe('NotasEntradaService.create (varias materias primas)', () => {
     return { repo, bancos, manager, service };
   };
 
-  it('descuenta el total del banco dentro de la misma transacción', async () => {
+  it('guarda el nombre del banco elegido', async () => {
     const { repo, bancos, manager, service } = crear();
     await service.create(
       { ...base, lineas: [{ productoId: 'a', cantidad: 630, precioUnitario: 74.48 }] },
       usuario,
     );
-    expect(bancos.descontar).toHaveBeenCalledWith(manager, 'banco-bi', 46922.4);
+    expect(bancos.paraPedido).toHaveBeenCalledWith(manager, 'banco-bi');
     expect(repo.save.mock.calls[0][0]).toMatchObject({ banco: 'BI', bancoId: 'banco-bi' });
   });
 
@@ -92,15 +92,15 @@ describe('NotasEntradaService.create (varias materias primas)', () => {
     expect(repo.save).not.toHaveBeenCalled();
   });
 
-  it('si el banco no alcanza, no guarda el pedido', async () => {
+  it('si el banco está desactivado, no guarda el pedido', async () => {
     const { repo, bancos, service } = crear();
-    bancos.descontar.mockRejectedValueOnce(new Error('Saldo insuficiente en BI'));
+    bancos.paraPedido.mockRejectedValueOnce(new Error('El banco BI está desactivado'));
     await expect(
       service.create(
         { ...base, lineas: [{ productoId: 'a', cantidad: 1, precioUnitario: 1 }] },
         usuario,
       ),
-    ).rejects.toThrow(/Saldo insuficiente/);
+    ).rejects.toThrow(/desactivado/);
     expect(repo.save).not.toHaveBeenCalled();
   });
 

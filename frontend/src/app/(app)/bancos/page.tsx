@@ -6,7 +6,7 @@ export default function BancosPage() {
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Bancos</h1>
         <p className="text-sm text-stone-600">
-          Los bancos con los que trabajas y la cantidad de dinero en cada uno. Al registrar una nota de entrada se descuenta su total del banco elegido; si se elimina un pedido pendiente, el dinero regresa.
+          Los bancos con los que se pagan los pedidos y su número de cuenta. Al registrar una nota de entrada, al elegir el banco se propone su cuenta.
         </p>
       </header>
       <BancosPanel />

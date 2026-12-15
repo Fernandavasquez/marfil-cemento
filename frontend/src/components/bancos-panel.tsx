@@ -2,8 +2,6 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { bancosApi, type Banco } from "@/lib/api";
-import { formatoQuetzales } from "@/lib/formato";
-import { CampoDinero } from "./campo-dinero";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
 import { reporteBancos } from "@/lib/reportes";
@@ -22,7 +20,7 @@ export function BancosPanel() {
   const [guardando, setGuardando] = useState(false);
   const [editando, setEditando] = useState<Banco | null>(null);
   const [nombre, setNombre] = useState("");
-  const [cantidad, setCantidad] = useState("");
+  const [cuenta, setCuenta] = useState("");
 
   const cargar = useCallback(async () => {
     try {
@@ -53,20 +51,20 @@ export function BancosPanel() {
   function limpiar() {
     setEditando(null);
     setNombre("");
-    setCantidad("");
+    setCuenta("");
   }
 
   function empezarEdicion(b: Banco) {
     setEditando(b);
     setNombre(b.nombre);
-    setCantidad(b.cantidad.toFixed(2));
+    setCuenta(b.cuenta);
     setError(null);
     setExito(null);
   }
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const datos = { nombre: nombre.trim(), cantidad: Number(cantidad) };
+    const datos = { nombre: nombre.trim(), cuenta: cuenta.trim() };
     setGuardando(true);
     try {
       if (editando) {
@@ -132,8 +130,6 @@ export function BancosPanel() {
     }
   }
 
-  const total = bancos.filter((b) => b.activo).reduce((c, b) => c + Math.round(b.cantidad * 100), 0) / 100;
-
   const input =
     "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
   const etiqueta = "flex flex-col gap-1 text-xs font-medium text-stone-600";
@@ -152,8 +148,8 @@ export function BancosPanel() {
               <input value={nombre} onChange={(e) => setNombre(e.target.value)} required maxLength={40} placeholder="Ej. Banco Industrial" className={input} />
             </label>
             <label className={etiqueta}>
-              Cantidad
-              <CampoDinero required value={cantidad} onChange={setCantidad} placeholder="0.00" className={input} />
+              Número de cuenta
+              <input value={cuenta} onChange={(e) => setCuenta(e.target.value)} required maxLength={40} placeholder="Ej. 000-007927-7" className={input} />
             </label>
             <div className="flex gap-3">
               <button
@@ -189,7 +185,7 @@ export function BancosPanel() {
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
               <tr>
                 <th className="px-4 py-3">Banco</th>
-                <th className="px-4 py-3 text-right">Cantidad</th>
+                <th className="px-4 py-3">Cuenta</th>
                 <th className="px-4 py-3">Estado</th>
                 {puedeGestionar && <th className="px-4 py-3" />}
               </tr>
@@ -207,7 +203,7 @@ export function BancosPanel() {
                 bancos.map((b) => (
                   <tr key={b.id} className={`border-b border-stone-100 last:border-0 ${b.activo ? "" : "text-stone-400"} ${editando?.id === b.id ? "bg-amber-50" : ""}`}>
                     <td className="px-4 py-3 font-medium">{b.nombre}</td>
-                    <td className="px-4 py-3 text-right font-medium tabular-nums">{formatoQuetzales(b.cantidad)}</td>
+                    <td className="px-4 py-3 font-mono text-stone-700">{b.cuenta || <span className="font-sans text-stone-400">Sin cuenta</span>}</td>
                     <td className="px-4 py-3">
                       {b.activo ? (
                         <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Activo</span>
@@ -236,15 +232,6 @@ export function BancosPanel() {
                 ))
               )}
             </tbody>
-            {bancos.length > 0 && (
-              <tfoot className="border-t border-stone-200 bg-stone-50">
-                <tr>
-                  <td className="px-4 py-3 font-semibold">Total en bancos activos</td>
-                  <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatoQuetzales(total)}</td>
-                  <td colSpan={puedeGestionar ? 2 : 1} />
-                </tr>
-              </tfoot>
-            )}
           </table>
         </div>
       </section>

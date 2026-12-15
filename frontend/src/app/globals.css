@@ -4,3 +4,37 @@
   --font-sans: var(--font-geist-sans);
   --font-mono: var(--font-geist-mono);
 }
+
+/* Al imprimir con una factura abierta, solo sale la factura. */
+@media print {
+  body:has(.factura-dialogo[open]) * {
+    visibility: hidden;
+  }
+  body:has(.factura-dialogo[open]) #factura-imprimible,
+  body:has(.factura-dialogo[open]) #factura-imprimible * {
+    visibility: visible;
+  }
+  .factura-dialogo[open] {
+    position: static;
+    max-height: none;
+    width: 100%;
+    max-width: none;
+    border: 0;
+    box-shadow: none;
+    background: white;
+    overflow: visible;
+  }
+  .factura-dialogo::backdrop {
+    background: transparent;
+  }
+  #factura-imprimible {
+    position: absolute;
+    inset: 0 auto auto 0;
+    width: 100%;
+    margin: 0;
+    box-shadow: none;
+  }
+  .no-imprimir {
+    display: none !important;
+  }
+}

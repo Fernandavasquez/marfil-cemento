@@ -23,6 +23,7 @@ import { reporteFacturas } from "@/lib/reportes";
 import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
 import { ExportarBoton } from "./exportar-boton";
+import { FacturaVista } from "./factura-vista";
 import { useUsuario } from "./sesion";
 
 /** Igual que el límite del backend. */
@@ -68,6 +69,7 @@ function Contenido() {
   const [exito, setExito] = useState<string | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [anulando, setAnulando] = useState<Factura | null>(null);
+  const [viendo, setViendo] = useState<Factura | null>(null);
 
   // Formulario
   const [serie, setSerie] = useState("");
@@ -174,6 +176,8 @@ function Contenido() {
       // La serie se queda: normalmente es la misma en las siguientes facturas.
       setError(null);
       setExito(`Factura ${formatoFactura(factura)} registrada para ${cliente?.nombre ?? "el cliente"} por ${formatoQuetzales(factura.total)}.`);
+      // Se abre al momento, lista para imprimir o descargar.
+      setViendo(factura);
       await cargarFacturas();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al guardar");
@@ -194,6 +198,7 @@ function Contenido() {
 
   return (
     <div className="flex flex-col gap-8">
+      {viendo && <FacturaVista factura={viendo} onCerrar={() => setViendo(null)} />}
       {anulando && (
         <AnularDialogo
           factura={anulando}
@@ -370,7 +375,7 @@ function Contenido() {
                 <th className="px-4 py-3">Materia prima</th>
                 <th className="px-4 py-3 text-right">Total</th>
                 <th className="px-4 py-3">Estado</th>
-                {puedeAnular && <th className="px-4 py-3" />}
+                <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
@@ -388,7 +393,14 @@ function Contenido() {
                   return (
                     <tr key={f.id} className={`border-b border-stone-100 align-top last:border-0 ${anulada ? "text-stone-400" : ""}`}>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className={`font-mono font-medium ${anulada ? "line-through" : ""}`}>{formatoFactura(f)}</div>
+                        <button
+                          type="button"
+                          onClick={() => setViendo(f)}
+                          title="Ver la factura"
+                          className={`font-mono font-medium hover:underline ${anulada ? "line-through" : ""}`}
+                        >
+                          {formatoFactura(f)}
+                        </button>
                         <div className="text-xs text-stone-500">{formatoDia(f.fecha)}</div>
                       </td>
                       <td className="px-4 py-3">
@@ -419,15 +431,18 @@ function Contenido() {
                           <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Vigente</span>
                         )}
                       </td>
-                      {puedeAnular && (
-                        <td className="px-4 py-3 text-right">
-                          {!anulada && (
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        <div className="flex justify-end gap-3">
+                          <button onClick={() => setViendo(f)} className="text-xs font-medium text-stone-800 hover:underline">
+                            Ver
+                          </button>
+                          {puedeAnular && !anulada && (
                             <button onClick={() => setAnulando(f)} className="text-xs text-red-600 hover:underline">
                               Anular
                             </button>
                           )}
-                        </td>
-                      )}
+                        </div>
+                      </td>
                     </tr>
                   );
                 })
@@ -440,7 +455,7 @@ function Contenido() {
                     Total facturado ({vigentes.length} vigente{vigentes.length === 1 ? "" : "s"})
                   </td>
                   <td className="px-4 py-3 text-right font-semibold tabular-nums">{formatoQuetzales(totalListado)}</td>
-                  <td colSpan={puedeAnular ? 2 : 1} />
+                  <td colSpan={2} />
                 </tr>
               </tfoot>
             )}

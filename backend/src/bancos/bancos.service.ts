@@ -14,9 +14,6 @@ import { Banco } from './entities/banco.entity.js';
 const PG_UNIQUE_VIOLATION = '23505';
 const PG_FOREIGN_KEY_VIOLATION = '23503';
 
-const quetzales = (monto: number) =>
-  `Q${monto.toLocaleString('es-GT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-
 @Injectable()
 export class BancosService {
   constructor(
@@ -27,7 +24,7 @@ export class BancosService {
   async create(dto: CreateBancoDto): Promise<Banco> {
     const nombre = limpiarNombre(dto.nombre);
     await this.exigirNombreLibre(nombre);
-    return this.guardar(this.bancosRepo.create({ ...dto, nombre }));
+    return this.guardar(this.bancosRepo.create({ ...dto, nombre, cuenta: dto.cuenta.trim() }));
   }
 
   findAll(): Promise<Banco[]> {
@@ -46,6 +43,7 @@ export class BancosService {
       dto.nombre = limpiarNombre(dto.nombre);
       await this.exigirNombreLibre(dto.nombre, id);
     }
+    if (dto.cuenta !== undefined) dto.cuenta = dto.cuenta.trim();
     this.bancosRepo.merge(banco, dto);
     return this.guardar(banco);
   }
@@ -68,44 +66,16 @@ export class BancosService {
   }
 
   /**
-   * Resta un pago del banco dentro de la transacción del pedido. La resta es
-   * condicional en la base de datos: dos pedidos a la vez no pueden dejarlo en negativo.
-   * Con `permitirInactivo` se acepta un banco desactivado (al editar un pedido que ya lo usaba).
+   * El banco elegido para un pedido: debe existir y estar activo. Con `permitirInactivo`
+   * se acepta uno desactivado (al editar un pedido que ya lo usaba).
    */
-  async descontar(
-    manager: EntityManager,
-    id: string,
-    monto: number,
-    permitirInactivo = false,
-  ): Promise<Banco> {
+  async paraPedido(manager: EntityManager, id: string, permitirInactivo = false): Promise<Banco> {
     const banco = await manager.findOneBy(Banco, { id });
     if (!banco) throw new BadRequestException('El banco seleccionado no existe');
     if (!banco.activo && !permitirInactivo) {
       throw new BadRequestException(`El banco ${banco.nombre} está desactivado`);
     }
-    const resultado = await manager
-      .createQueryBuilder()
-      .update(Banco)
-      .set({ cantidad: () => 'cantidad - :monto' })
-      .where('id = :id AND cantidad >= :monto', { id, monto })
-      .execute();
-    if (!resultado.affected) {
-      const actual = await manager.findOneBy(Banco, { id });
-      throw new BadRequestException(
-        `Saldo insuficiente en ${banco.nombre}: tiene ${quetzales(actual?.cantidad ?? 0)} y el pedido es de ${quetzales(monto)}. Actualiza la cantidad en Bancos si ya recibió el dinero.`,
-      );
-    }
     return banco;
-  }
-
-  /** Devuelve al banco el pago de un pedido que se elimina o se modifica. */
-  async devolver(manager: EntityManager, id: string, monto: number): Promise<void> {
-    await manager
-      .createQueryBuilder()
-      .update(Banco)
-      .set({ cantidad: () => 'cantidad + :monto' })
-      .where('id = :id', { id, monto })
-      .execute();
   }
 
   /** "bi" y "BI" cuentan como el mismo banco. */

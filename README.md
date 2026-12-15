@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). **El total se descuenta del banco elegido** (si no alcanza, no se registra); al editar un pedido pendiente se ajusta la diferencia y al eliminarlo el dinero regresa al banco. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturación** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
+Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Al elegir el banco se propone su número de cuenta. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturación** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** (se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
@@ -92,9 +92,9 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/categorias`     | Crear categoría (admin, secretaria) |
 | PATCH  | `/api/categorias/:id` | Renombrar, editar o activar/desactivar (admin, secretaria) |
 | DELETE | `/api/categorias/:id` | Eliminar una categoría sin materia prima (admin) |
-| GET    | `/api/bancos`         | Listar bancos con su cantidad (admin, secretaria, caja) |
-| POST   | `/api/bancos`         | Agregar banco: nombre y cantidad en Q (admin, secretaria) |
-| PATCH  | `/api/bancos/:id`     | Editar nombre o cantidad, o activar/desactivar (admin, secretaria) |
+| GET    | `/api/bancos`         | Listar bancos con su número de cuenta (admin, secretaria, caja) |
+| POST   | `/api/bancos`         | Agregar banco: nombre y número de cuenta; no guarda dinero (admin, secretaria) |
+| PATCH  | `/api/bancos/:id`     | Editar nombre o cuenta, o activar/desactivar (admin, secretaria) |
 | DELETE | `/api/bancos/:id`     | Eliminar banco (admin) |
 | GET    | `/api/clientes`       | Listar clientes (todos los roles) |
 | POST   | `/api/clientes`       | Agregar cliente: nombre, NIT (solo números con K opcional, o C/F; no se repite salvo C/F), teléfono y dirección opcionales (admin, secretaria, vendedor, caja) |

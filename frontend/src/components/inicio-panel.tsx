@@ -3,10 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
-  bancosApi,
   notasEntradaApi,
   productosApi,
-  type Banco,
   type NotaEntrada,
   type Producto,
   type RolUsuario,
@@ -16,13 +14,11 @@ import { EstadoNota } from "./notas-tabla";
 import { useUsuario } from "./sesion";
 
 const ROLES_NOTAS: RolUsuario[] = ["admin", "secretaria", "bodeguero", "caja"];
-const ROLES_BANCOS: RolUsuario[] = ["admin", "secretaria", "caja"];
 const ROLES_FACTURACION: RolUsuario[] = ["admin", "secretaria", "caja"];
 const ROLES_REGISTRAR: RolUsuario[] = ["admin", "secretaria"];
 
 interface Datos {
   notas: NotaEntrada[] | null;
-  bancos: Banco[] | null;
   productos: Producto[] | null;
 }
 
@@ -51,12 +47,11 @@ export function InicioPanel() {
     // Cada rol pide solo lo que puede ver.
     Promise.all([
       ROLES_NOTAS.includes(rol) ? notasEntradaApi.listar() : Promise.resolve(null),
-      ROLES_BANCOS.includes(rol) ? bancosApi.listar() : Promise.resolve(null),
       productosApi.listar(),
     ])
-      .then(([notas, bancos, productos]) => {
+      .then(([notas, productos]) => {
         if (activo) {
-          setDatos({ notas, bancos, productos });
+          setDatos({ notas, productos });
           setAhora(new Date());
         }
       })
@@ -72,7 +67,6 @@ export function InicioPanel() {
   const notas = datos?.notas ?? null;
   const pendientes = notas?.filter((n) => n.estado === "pendiente") ?? [];
   const porFacturar = notas?.filter((n) => n.estado === "liberado" && !n.facturadoEn) ?? [];
-  const bancosActivos = datos?.bancos?.filter((b) => b.activo) ?? [];
   const materiaActiva = datos?.productos?.filter((p) => p.activo).length ?? 0;
   const recientes = notas?.slice(0, 5) ?? [];
 
@@ -115,19 +109,6 @@ export function InicioPanel() {
             valor={porFacturar.length}
             detalle={formatoQuetzales(sumar(porFacturar.map((n) => n.total)))}
             color="sky"
-          />
-        )}
-        {datos?.bancos && (
-          <Tarjeta
-            href="/bancos"
-            titulo="Saldo en bancos"
-            valor={formatoQuetzales(sumar(bancosActivos.map((b) => b.cantidad)))}
-            detalle={
-              bancosActivos.length
-                ? bancosActivos.map((b) => `${b.nombre}: ${formatoQuetzales(b.cantidad)}`).join(" · ")
-                : "Aún no hay bancos registrados"
-            }
-            color="green"
           />
         )}
         <Tarjeta

@@ -20,13 +20,13 @@ describe('BancosService', () => {
 
   it('limpia el nombre al crear', async () => {
     const { service, repo } = crear(null);
-    await service.create({ nombre: '  Banco   Industrial ', cantidad: 1500.5 });
-    expect(repo.save.mock.calls[0][0]).toMatchObject({ nombre: 'Banco Industrial', cantidad: 1500.5 });
+    await service.create({ nombre: '  Banco   Industrial ', cuenta: ' 012-345678-9 ' });
+    expect(repo.save.mock.calls[0][0]).toMatchObject({ nombre: 'Banco Industrial', cuenta: '012-345678-9' });
   });
 
   it('no deja repetir un nombre aunque cambien mayúsculas', async () => {
     const { service, repo } = crear({ id: 'b-1', nombre: 'BI' });
-    await expect(service.create({ nombre: 'bi', cantidad: 0 })).rejects.toThrow(ConflictException);
+    await expect(service.create({ nombre: 'bi', cuenta: '1' })).rejects.toThrow(ConflictException);
     expect(repo.save).not.toHaveBeenCalled();
   });
 });
@@ -35,14 +35,13 @@ describe('CreateBancoDto', () => {
   const errores = (datos: object) =>
     validate(plainToInstance(CreateBancoDto, datos)).then((e) => e.map((x) => x.property));
 
-  it('acepta nombre y cantidad con centavos', async () => {
-    expect(await errores({ nombre: 'Banrural', cantidad: 25000.75 })).toEqual([]);
+  it('acepta nombre y cuenta', async () => {
+    expect(await errores({ nombre: 'Banrural', cuenta: '3-099-12345-6' })).toEqual([]);
   });
 
-  it('rechaza cantidad negativa o con más de 2 decimales', async () => {
-    expect(await errores({ nombre: 'BAM', cantidad: -1 })).toEqual(['cantidad']);
-    expect(await errores({ nombre: 'BAM', cantidad: 1.234 })).toEqual(['cantidad']);
-    expect(await errores({ nombre: '', cantidad: 1 })).toEqual(['nombre']);
+  it('pide nombre y cuenta', async () => {
+    expect(await errores({ nombre: 'BAM', cuenta: '' })).toEqual(['cuenta']);
+    expect(await errores({ nombre: '', cuenta: '1' })).toEqual(['nombre']);
   });
 });
 

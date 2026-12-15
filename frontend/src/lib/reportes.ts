@@ -131,12 +131,12 @@ export function reporteBancos(bancos: Banco[]): Reporte<Banco> {
   return {
     titulo: "Bancos",
     archivo: "bancos",
-    filtros: bancos.some((b) => !b.activo) ? ["El total incluye bancos desactivados"] : [],
+
     excel: {
       filas: bancos,
       columnas: [
         { titulo: "Banco", valor: (b) => b.nombre, ancho: 30 },
-        { titulo: "Cantidad", valor: (b) => b.cantidad, tipo: "dinero", ancho: 18, total: true },
+        { titulo: "Cuenta", valor: (b) => b.cuenta, ancho: 30 },
         { titulo: "Estado", valor: (b) => (b.activo ? "Activo" : "Desactivado"), ancho: 13 },
       ],
     },

@@ -5,7 +5,6 @@ import {
   PrimaryGeneratedColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { decimalTransformer } from '../../common/decimal.transformer.js';
 
 @Entity('bancos')
 export class Banco {
@@ -15,15 +14,9 @@ export class Banco {
   @Column({ type: 'varchar', length: 40, unique: true })
   nombre: string;
 
-  /** Cantidad de dinero en el banco, en quetzales. */
-  @Column({
-    type: 'numeric',
-    precision: 14,
-    scale: 2,
-    default: 0,
-    transformer: decimalTransformer,
-  })
-  cantidad: number;
+  /** Número de cuenta; se propone al registrar un pedido con este banco. */
+  @Column({ type: 'varchar', length: 40, default: '' })
+  cuenta: string;
 
   @Column({ default: true })
   activo: boolean;

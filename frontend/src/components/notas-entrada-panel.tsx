@@ -47,6 +47,7 @@ export function NotasEntradaPanel() {
   const [productos, setProductos] = useState<Producto[]>([]);
   const [bancos, setBancos] = useState<Banco[]>([]);
   const [bancoId, setBancoId] = useState("");
+  const [cuenta, setCuenta] = useState("");
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
@@ -144,18 +145,14 @@ export function NotasEntradaPanel() {
         lugarEntrega: String(data.get("lugarEntrega")).trim(),
         formaPago: data.get("formaPago") as FormaPago,
         bancoId,
-        cuenta: String(data.get("cuenta")).trim(),
+        cuenta: cuenta.trim(),
         autorizacion: String(data.get("autorizacion")).trim(),
       });
       form.reset();
       setLineas([lineaVacia()]);
       setBancoId("");
+      setCuenta("");
       setError(null);
-      // Actualiza los saldos: el banco acaba de pagar este pedido.
-      bancosApi
-        .listar()
-        .then((data) => setBancos(data.filter((b) => b.activo)))
-        .catch(() => undefined);
       setExito(`Pedido ${numeroPedido} registrado como pendiente.`);
       await recargar();
     } catch (e) {
@@ -165,8 +162,6 @@ export function NotasEntradaPanel() {
     }
   }
 
-  const bancoElegido = bancos.find((b) => b.id === bancoId);
-  const sinSaldo = bancoElegido !== undefined && total > bancoElegido.cantidad;
 
   const input =
     "rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
@@ -283,13 +278,23 @@ export function NotasEntradaPanel() {
               </label>
               <label className={etiqueta}>
                 Banco
-                <select required value={bancoId} onChange={(e) => setBancoId(e.target.value)} className={input}>
+                <select
+                  required
+                  value={bancoId}
+                  onChange={(e) => {
+                    setBancoId(e.target.value);
+                    // Propone la cuenta del banco; se puede cambiar.
+                    const elegido = bancos.find((b) => b.id === e.target.value);
+                    if (elegido?.cuenta) setCuenta(elegido.cuenta);
+                  }}
+                  className={input}
+                >
                   <option value="" disabled>
                     {bancos.length ? "Selecciona el banco" : "Primero registra un banco"}
                   </option>
                   {bancos.map((b) => (
                     <option key={b.id} value={b.id}>
-                      {b.nombre} · {formatoQuetzales(b.cantidad)}
+                      {b.nombre}
                     </option>
                   ))}
                 </select>
@@ -297,17 +302,11 @@ export function NotasEntradaPanel() {
                   <Link href="/bancos" className="font-normal text-stone-500 underline">
                     Agregar bancos
                   </Link>
-                ) : bancoElegido ? (
-                  <span className={`font-normal ${sinSaldo ? "text-red-600" : "text-stone-500"}`}>
-                    {sinSaldo
-                      ? `No alcanza: faltan ${formatoQuetzales((Math.round(total * 100) - Math.round(bancoElegido.cantidad * 100)) / 100)}`
-                      : `Quedarán ${formatoQuetzales((Math.round(bancoElegido.cantidad * 100) - Math.round(total * 100)) / 100)}`}
-                  </span>
                 ) : null}
               </label>
               <label className={etiqueta}>
                 Cuenta
-                <input name="cuenta" required placeholder="ABASTO CEMPRO 000-007927-7" className={input} />
+                <input value={cuenta} onChange={(e) => setCuenta(e.target.value)} required maxLength={80} placeholder="ABASTO CEMPRO 000-007927-7" className={input} />
               </label>
               <label className={etiqueta}>
                 Autorización
@@ -317,7 +316,7 @@ export function NotasEntradaPanel() {
 
             <button
               type="submit"
-              disabled={guardando || sinSaldo}
+              disabled={guardando}
               className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50 sm:col-span-2 lg:col-span-4"
             >
               {guardando ? "Guardando…" : "Registrar nota de entrada"}

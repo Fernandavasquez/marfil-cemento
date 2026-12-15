@@ -413,9 +413,10 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
+                  "pm.collectionVariables.set('bancoNombre', 'Banco prueba ' + Date.now());",
                   "pm.test('Responde 201', () => pm.response.to.have.status(201));",
                   "const b = pm.response.json();",
-                  "pm.test('Guarda nombre y cantidad', () => { pm.expect(b.nombre).to.eql(pm.collectionVariables.get('bancoNombre')); pm.expect(b.cantidad).to.eql(15000.5); });",
+                  "pm.test('Guarda nombre y cuenta, sin dinero', () => { pm.expect(b.nombre).to.eql(pm.collectionVariables.get('bancoNombre')); pm.expect(b.cuenta).to.eql('000-007927-7'); pm.expect(b).to.not.have.property('cantidad'); });",
                   "pm.collectionVariables.set('bancoId', b.id);"
                 ]
               }
@@ -432,7 +433,7 @@
             "url": "{{baseUrl}}/bancos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"{{bancoNombre}}\",\n  \"cantidad\": 15000.5\n}"
+              "raw": "{\n  \"nombre\": \"{{bancoNombre}}\",\n  \"cuenta\": \"000-007927-7\"\n}"
             }
           }
         },
@@ -460,12 +461,12 @@
             "url": "{{baseUrl}}/bancos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"{{bancoNombre}}\",\n  \"cantidad\": 0\n}"
+              "raw": "{\n  \"nombre\": \"{{bancoNombre}}\",\n  \"cuenta\": \"1\"\n}"
             }
           }
         },
         {
-          "name": "Cantidad negativa (400)",
+          "name": "Banco sin cuenta (400)",
           "event": [
             {
               "listen": "test",
@@ -488,12 +489,40 @@
             "url": "{{baseUrl}}/bancos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Otro banco\",\n  \"cantidad\": -5\n}"
+              "raw": "{\n  \"nombre\": \"Otro banco\",\n  \"cuenta\": \"\"\n}"
             }
           }
         },
         {
-          "name": "Actualizar cantidad",
+          "name": "Banco con dinero ya no se acepta (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/bancos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"Otro banco\",\n  \"cuenta\": \"1\",\n  \"cantidad\": 500\n}"
+            }
+          }
+        },
+        {
+          "name": "Actualizar cuenta",
           "event": [
             {
               "listen": "test",
@@ -501,7 +530,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Cambia la cantidad', () => pm.expect(pm.response.json().cantidad).to.eql(20000));"
+                  "pm.test('Cambia la cuenta', () => pm.expect(pm.response.json().cuenta).to.eql('111-222333-4'));"
                 ]
               }
             }
@@ -517,7 +546,7 @@
             "url": "{{baseUrl}}/bancos/{{bancoId}}",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"cantidad\": 20000\n}"
+              "raw": "{\n  \"cuenta\": \"111-222333-4\"\n}"
             }
           }
         },
@@ -1016,7 +1045,7 @@
             "url": "{{baseUrl}}/bancos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Banco notas {{$timestamp}}\",\n  \"cantidad\": 100000\n}"
+              "raw": "{\n  \"nombre\": \"Banco notas {{$timestamp}}\",\n  \"cuenta\": \"ABASTO CEMPRO 000-007927-7\"\n}"
             }
           }
         },
@@ -1096,7 +1125,7 @@
           }
         },
         {
-          "name": "Banco descontado",
+          "name": "El banco no guarda dinero",
           "event": [
             {
               "listen": "test",
@@ -1104,7 +1133,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Descontó solo el pedido registrado', () => pm.expect(pm.response.json().cantidad).to.eql(53077.6));"
+                  "pm.test('Solo nombre y cuenta', () => { const b = pm.response.json(); pm.expect(b).to.not.have.property('cantidad'); pm.expect(b.cuenta).to.eql('ABASTO CEMPRO 000-007927-7'); });"
                 ]
               }
             }
@@ -1115,7 +1144,7 @@
           }
         },
         {
-          "name": "Saldo insuficiente (400)",
+          "name": "Banco que no existe (400)",
           "event": [
             {
               "listen": "test",
@@ -1123,7 +1152,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 400', () => pm.response.to.have.status(400));",
-                  "pm.test('Explica el saldo', () => pm.expect(String(pm.response.json().message)).to.match(/Saldo insuficiente/));"
+                  "pm.test('Explica el banco', () => pm.expect(String(pm.response.json().message)).to.match(/banco seleccionado no existe/));"
                 ]
               }
             }
@@ -1139,7 +1168,7 @@
             "url": "{{baseUrl}}/notas-entrada",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}8\",\n  \"fechaPedido\": \"2026-12-01\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 10000,\n      \"precioUnitario\": 100\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"{{notaBancoId}}\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
+              "raw": "{\n  \"numeroPedido\": \"{{numeroPedido}}8\",\n  \"fechaPedido\": \"2026-12-01\",\n  \"lineas\": [\n    {\n      \"productoId\": \"{{notaProductoId}}\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 100\n    }\n  ],\n  \"lugarEntrega\": \"X\",\n  \"formaPago\": \"abasto\",\n  \"bancoId\": \"00000000-0000-4000-8000-000000000000\",\n  \"cuenta\": \"C\",\n  \"autorizacion\": \"A\"\n}"
             }
           }
         },

@@ -141,7 +141,7 @@ export interface NuevaNotaEntrada {
   fechaPedido: string;
   lugarEntrega: string;
   formaPago: FormaPago;
-  /** Banco del que se paga: se le descuenta el total del pedido. */
+  /** Banco del que se paga. */
   bancoId: string;
   cuenta: string;
   autorizacion: string;
@@ -278,14 +278,14 @@ export const categoriasApi = {
 export interface Banco {
   id: string;
   nombre: string;
-  /** Dinero en el banco, en quetzales. */
-  cantidad: number;
+  /** Número de cuenta; se propone al registrar un pedido con este banco. */
+  cuenta: string;
   activo: boolean;
 }
 
 export interface DatosBanco {
   nombre: string;
-  cantidad: number;
+  cuenta: string;
 }
 
 export const bancosApi = {

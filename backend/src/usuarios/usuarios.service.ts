@@ -121,7 +121,20 @@ export class UsuariosService implements OnApplicationBootstrap {
         `No se puede eliminar a ${usuario.nombre}: tiene ${total} pedido${total === 1 ? '' : 's'} registrados, liberados o facturados. Desactívalo en su lugar.`,
       );
     }
-    await this.usuariosRepo.delete({ id });
+    try {
+      await this.usuariosRepo.delete({ id });
+    } catch (error) {
+      // Salidas de bodega o movimientos de inventario hechos por este usuario.
+      if (
+        error instanceof QueryFailedError &&
+        (error.driverError as { code?: string }).code === '23503'
+      ) {
+        throw new ConflictException(
+          `No se puede eliminar a ${usuario.nombre}: tiene salidas o movimientos de inventario registrados. Desactívalo en su lugar.`,
+        );
+      }
+      throw error;
+    }
   }
 
   /** El usuario con su hash, solo para verificar credenciales. */

@@ -1,0 +1,47 @@
+import {
+  Column,
+  CreateDateColumn,
+  Entity,
+  Generated,
+  JoinColumn,
+  ManyToOne,
+  OneToMany,
+  PrimaryGeneratedColumn,
+  type Relation,
+} from 'typeorm';
+import { Cliente } from '../../clientes/entities/cliente.entity.js';
+import { Usuario } from '../../usuarios/entities/usuario.entity.js';
+import { SalidaLinea } from './salida-linea.entity.js';
+
+/** Material que sale de bodega hacia un cliente (despacho). Lo registra el bodeguero. */
+@Entity('salidas')
+export class Salida {
+  @PrimaryGeneratedColumn('uuid')
+  id: string;
+
+  /** Correlativo (1, 2, 3…); se muestra como S-000001. */
+  @Column({ type: 'int', unique: true })
+  @Generated('increment')
+  numero: number;
+
+  /** Día del despacho, AAAA-MM-DD. */
+  @Column({ type: 'date' })
+  fecha: string;
+
+  @ManyToOne(() => Cliente, { nullable: false, eager: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'cliente_id' })
+  cliente: Cliente;
+
+  @OneToMany(() => SalidaLinea, (l) => l.salida, { eager: true, cascade: true })
+  lineas: Relation<SalidaLinea>[];
+
+  @Column({ type: 'varchar', length: 300, nullable: true })
+  observaciones: string | null;
+
+  @ManyToOne(() => Usuario, { nullable: false, eager: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'registrado_por_id' })
+  registradoPor: Usuario;
+
+  @CreateDateColumn({ name: 'creado_en', type: 'timestamptz' })
+  creadoEn: Date;
+}

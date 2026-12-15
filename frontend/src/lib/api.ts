@@ -334,3 +334,85 @@ export const clientesApi = {
     }),
   eliminar: (id: string) => request<void>(`/clientes/${id}`, { method: "DELETE" }),
 };
+
+export interface LineaSalida {
+  id: string;
+  orden: number;
+  producto: Producto;
+  cantidad: number;
+}
+
+export interface Salida {
+  id: string;
+  /** Correlativo; se muestra como S-000001. */
+  numero: number;
+  /** AAAA-MM-DD */
+  fecha: string;
+  cliente: Cliente;
+  lineas: LineaSalida[];
+  observaciones: string | null;
+  registradoPor: Pick<Usuario, "id" | "nombre">;
+  creadoEn: string;
+}
+
+export interface NuevaSalida {
+  fecha: string;
+  clienteId: string;
+  lineas: { productoId: string; cantidad: number }[];
+  observaciones?: string;
+}
+
+export interface FiltroFechas {
+  desde?: string;
+  hasta?: string;
+}
+
+const consulta = (filtro: object) => {
+  const params = new URLSearchParams(
+    Object.entries(filtro).filter(([, v]) => v) as [string, string][],
+  ).toString();
+  return params ? `?${params}` : "";
+};
+
+export const salidasApi = {
+  listar: (filtro: FiltroFechas & { clienteId?: string } = {}) => request<Salida[]>(`/salidas${consulta(filtro)}`),
+  crear: (data: NuevaSalida) =>
+    request<Salida>("/salidas", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  anular: (id: string) => request<void>(`/salidas/${id}`, { method: "DELETE" }),
+};
+
+export type TipoMovimiento = "ajuste" | "compra" | "salida";
+
+export const TIPOS_MOVIMIENTO: { valor: TipoMovimiento; texto: string }[] = [
+  { valor: "compra", texto: "Compra (pedido liberado)" },
+  { valor: "salida", texto: "Salida de bodega" },
+  { valor: "ajuste", texto: "Ajuste (conteo)" },
+];
+
+export interface MovimientoInventario {
+  id: string;
+  fecha: string;
+  producto: Producto;
+  tipo: TipoMovimiento;
+  /** Positiva si entra, negativa si sale. */
+  cantidad: number;
+  stockResultante: number;
+  nota: Pick<NotaEntrada, "id" | "numeroPedido"> | null;
+  salida: (Pick<Salida, "id" | "numero"> & { cliente: Pick<Cliente, "nombre"> }) | null;
+  motivo: string | null;
+  usuario: Pick<Usuario, "id" | "nombre"> | null;
+  creadoEn: string;
+}
+
+export const inventarioApi = {
+  movimientos: (filtro: FiltroFechas & { productoId?: string; tipo?: TipoMovimiento } = {}) =>
+    request<MovimientoInventario[]>(`/inventario/movimientos${consulta(filtro)}`),
+  ajustar: (data: { productoId: string; existencia: number; fecha?: string; motivo?: string }) =>
+    request<MovimientoInventario>("/inventario/ajustes", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+};

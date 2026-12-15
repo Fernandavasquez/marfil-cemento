@@ -6,7 +6,7 @@ export default function MateriaPrimaPage() {
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Materia prima</h1>
         <p className="text-sm text-stone-600">
-          Catálogo de lo que se compra y se vende. El stock empieza en 0 y lo moverán las entradas y salidas.
+          Catálogo de lo que se compra y se vende. El stock sube al liberar un pedido y baja con cada salida de bodega; el administrador lo corrige con «Ajustar existencia» (también para el inventario inicial).
         </p>
       </header>
       <MateriaPrimaPanel />

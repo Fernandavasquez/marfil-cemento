@@ -23,6 +23,9 @@ import type { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import type { FiltroNotasDto } from './dto/filtro-notas.dto.js';
 import type { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaLinea } from './entities/nota-entrada-linea.entity.js';
+import { hoyGuatemala, validarFecha } from '../common/fechas.js';
+import { TipoMovimiento } from '../inventario/entities/movimiento-inventario.entity.js';
+import { InventarioService } from '../inventario/inventario.service.js';
 import { EstadoNotaEntrada, NotaEntrada } from './entities/nota-entrada.entity.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
@@ -37,21 +40,7 @@ export function calcularSubtotal(cantidad: number, precioUnitario: number): numb
   return Math.round(totalDiezmilesimos / 100) / 100;
 }
 
-/** Fecha de hoy en Guatemala (UTC-6, sin horario de verano), AAAA-MM-DD. */
-export function hoyGuatemala(ahora = new Date()): string {
-  return new Date(ahora.getTime() - 6 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-/** Valida una fecha AAAA-MM-DD: que exista (no 30 de febrero) y que no sea futura. */
-export function validarFecha(fecha: string, nombre: string): void {
-  const dia = new Date(`${fecha}T00:00:00Z`);
-  if (Number.isNaN(dia.getTime()) || dia.toISOString().slice(0, 10) !== fecha) {
-    throw new BadRequestException(`La fecha ${nombre} no es válida`);
-  }
-  if (fecha > hoyGuatemala()) {
-    throw new BadRequestException(`La fecha ${nombre} no puede ser futura`);
-  }
-}
+export { hoyGuatemala, validarFecha } from '../common/fechas.js';
 
 /** Suma subtotales en centavos enteros para no acumular errores de coma flotante. */
 export function calcularTotal(subtotales: number[]): number {
@@ -65,6 +54,7 @@ export class NotasEntradaService {
     private readonly notasRepo: Repository<NotaEntrada>,
     private readonly productos: ProductosService,
     private readonly bancos: BancosService,
+    private readonly inventario: InventarioService,
   ) {}
 
   /** Registra el pedido y descuenta su total del banco, todo en una transacción. */
@@ -153,21 +143,43 @@ export class NotasEntradaService {
     return this.findOne(id);
   }
 
-  /** Marca que el piloto ya recogió el pedido. No toca el inventario. */
+  /**
+   * Marca que el piloto ya recogió el pedido y suma su materia prima a la existencia
+   * (un movimiento de compra por línea), todo en una sola transacción.
+   */
   async liberar(id: string, usuario: Usuario): Promise<NotaEntrada> {
-    const nota = await this.findOne(id);
-    // Actualización condicional: si dos personas liberan a la vez, solo una gana.
-    const resultado = await this.notasRepo.update(
-      { id, estado: EstadoNotaEntrada.PENDIENTE },
-      {
+    await this.notasRepo.manager.transaction(async (manager) => {
+      // Bloquea la fila: si dos personas liberan a la vez, la segunda espera y ve que ya está liberado.
+      const nota = await manager.findOne(NotaEntrada, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+        loadEagerRelations: false,
+      });
+      if (!nota) throw new NotFoundException(`Nota de entrada ${id} no encontrada`);
+      if (nota.estado !== EstadoNotaEntrada.PENDIENTE) {
+        throw new ConflictException(`El pedido ${nota.numeroPedido} ya fue liberado`);
+      }
+      await manager.update(NotaEntrada, { id }, {
         estado: EstadoNotaEntrada.LIBERADO,
         liberadoEn: new Date(),
         liberadoPor: { id: usuario.id },
-      },
-    );
-    if (!resultado.affected) {
-      throw new ConflictException(`El pedido ${nota.numeroPedido} ya fue liberado`);
-    }
+      });
+      const lineas = await manager.find(NotaEntradaLinea, {
+        where: { nota: { id } },
+        order: { orden: 'ASC' },
+      });
+      const fecha = hoyGuatemala();
+      for (const linea of lineas) {
+        await this.inventario.mover(manager, {
+          productoId: linea.producto.id,
+          cantidad: linea.cantidad,
+          tipo: TipoMovimiento.COMPRA,
+          fecha,
+          usuario,
+          notaId: id,
+        });
+      }
+    });
     return this.findOne(id);
   }
 

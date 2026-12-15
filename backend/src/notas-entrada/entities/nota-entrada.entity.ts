@@ -7,6 +7,7 @@ import {
   OneToMany,
   PrimaryGeneratedColumn,
   UpdateDateColumn,
+  type Relation,
 } from 'typeorm';
 import { Banco } from '../../bancos/entities/banco.entity.js';
 import { decimalTransformer } from '../../common/decimal.transformer.js';
@@ -42,7 +43,7 @@ export class NotaEntrada {
 
   /** Materias primas del pedido; siempre al menos una. */
   @OneToMany(() => NotaEntradaLinea, (l) => l.nota, { eager: true, cascade: true })
-  lineas: NotaEntradaLinea[];
+  lineas: Relation<NotaEntradaLinea>[];
 
   /** Fecha del pedido, AAAA-MM-DD (puede ser anterior al día en que se registró). */
   @Column({ name: 'fecha_pedido', type: 'date', default: () => 'CURRENT_DATE' })

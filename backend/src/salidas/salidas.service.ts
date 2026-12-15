@@ -1,0 +1,108 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Between, LessThanOrEqual, MoreThanOrEqual, Repository, type FindOptionsWhere } from 'typeorm';
+import { ClientesService } from '../clientes/clientes.service.js';
+import { validarFecha } from '../common/fechas.js';
+import { TipoMovimiento } from '../inventario/entities/movimiento-inventario.entity.js';
+import { InventarioService } from '../inventario/inventario.service.js';
+import type { Producto } from '../productos/entities/producto.entity.js';
+import { ProductosService } from '../productos/productos.service.js';
+import type { Usuario } from '../usuarios/entities/usuario.entity.js';
+import type { CreateSalidaDto } from './dto/create-salida.dto.js';
+import type { FiltroSalidasDto } from './dto/filtro-salidas.dto.js';
+import { SalidaLinea } from './entities/salida-linea.entity.js';
+import { Salida } from './entities/salida.entity.js';
+
+@Injectable()
+export class SalidasService {
+  constructor(
+    @InjectRepository(Salida)
+    private readonly salidasRepo: Repository<Salida>,
+    private readonly clientes: ClientesService,
+    private readonly productos: ProductosService,
+    private readonly inventario: InventarioService,
+  ) {}
+
+  /** Registra la salida y resta cada materia prima de la existencia, todo en una transacción. */
+  async create(dto: CreateSalidaDto, usuario: Usuario): Promise<Salida> {
+    validarFecha(dto.fecha, 'de la salida');
+    const cliente = await this.clientes.findOne(dto.clienteId);
+    if (!cliente.activo) throw new BadRequestException(`El cliente ${cliente.nombre} está desactivado`);
+
+    const vistos = new Set<string>();
+    const productos: Producto[] = [];
+    for (const linea of dto.lineas) {
+      const producto = await this.productos.findOne(linea.productoId);
+      if (vistos.has(producto.id)) {
+        throw new BadRequestException(`${producto.nombre} está repetida: súmala en una sola línea`);
+      }
+      if (!producto.activo) throw new BadRequestException(`${producto.nombre} está desactivada`);
+      vistos.add(producto.id);
+      productos.push(producto);
+    }
+
+    const id = await this.salidasRepo.manager.transaction(async (manager) => {
+      const salida = await manager.save(
+        manager.create(Salida, {
+          fecha: dto.fecha,
+          cliente,
+          observaciones: dto.observaciones?.trim() || null,
+          registradoPor: { id: usuario.id },
+          lineas: dto.lineas.map((l, i) =>
+            Object.assign(new SalidaLinea(), { orden: i + 1, producto: productos[i], cantidad: l.cantidad }),
+          ),
+        }),
+      );
+      // Siempre en el mismo orden (por id) para que dos salidas a la vez no se bloqueen entre sí.
+      const ordenadas = [...dto.lineas].sort((a, b) => a.productoId.localeCompare(b.productoId));
+      for (const linea of ordenadas) {
+        await this.inventario.mover(manager, {
+          productoId: linea.productoId,
+          cantidad: -linea.cantidad,
+          tipo: TipoMovimiento.SALIDA,
+          fecha: dto.fecha,
+          usuario,
+          salidaId: salida.id,
+        });
+      }
+      return salida.id;
+    });
+    return this.findOne(id);
+  }
+
+  /** Salidas más recientes primero. */
+  findAll(filtro: FiltroSalidasDto = {}): Promise<Salida[]> {
+    const where: FindOptionsWhere<Salida> = {};
+    if (filtro.clienteId) where.cliente = { id: filtro.clienteId };
+    if (filtro.desde && filtro.hasta) where.fecha = Between(filtro.desde, filtro.hasta);
+    else if (filtro.desde) where.fecha = MoreThanOrEqual(filtro.desde);
+    else if (filtro.hasta) where.fecha = LessThanOrEqual(filtro.hasta);
+    return this.salidasRepo.find({
+      where,
+      order: { fecha: 'DESC', numero: 'DESC', lineas: { orden: 'ASC' } },
+    });
+  }
+
+  async findOne(id: string): Promise<Salida> {
+    const salida = await this.salidasRepo.findOne({ where: { id }, order: { lineas: { orden: 'ASC' } } });
+    if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
+    return salida;
+  }
+
+  /** Anula una salida registrada por error: la borra junto con sus movimientos y devuelve la existencia. */
+  async remove(id: string): Promise<void> {
+    await this.salidasRepo.manager.transaction(async (manager) => {
+      const salida = await manager.findOne(Salida, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+        loadEagerRelations: false,
+      });
+      if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
+      const lineas = await manager.find(SalidaLinea, { where: { salida: { id } } });
+      await manager.delete(Salida, { id });
+      for (const linea of [...lineas].sort((a, b) => a.producto.id.localeCompare(b.producto.id))) {
+        await this.inventario.devolver(manager, linea.producto.id, linea.cantidad);
+      }
+    });
+  }
+}

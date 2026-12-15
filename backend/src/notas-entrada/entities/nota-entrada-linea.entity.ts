@@ -1,4 +1,4 @@
-import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn } from 'typeorm';
+import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, type Relation } from 'typeorm';
 import { decimalTransformer } from '../../common/decimal.transformer.js';
 import { Producto } from '../../productos/entities/producto.entity.js';
 import { NotaEntrada } from './nota-entrada.entity.js';
@@ -11,7 +11,7 @@ export class NotaEntradaLinea {
 
   @ManyToOne(() => NotaEntrada, (n) => n.lineas, { nullable: false, onDelete: 'CASCADE' })
   @JoinColumn({ name: 'nota_id' })
-  nota: NotaEntrada;
+  nota: Relation<NotaEntrada>;
 
   /** Posición dentro del pedido (1, 2, 3…), para mostrarlas en el orden registrado. */
   @Column({ type: 'smallint' })

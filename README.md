@@ -84,7 +84,7 @@ Los montos están en quetzales (GTQ).
 | GET    | `/api/notas-entrada?estado=pendiente&formaPago=abasto&numeroPedido=0112` | Listar pedidos con filtros opcionales (todos menos vendedor) |
 | POST   | `/api/notas-entrada`  | Registrar nota de entrada (secretaria, admin) |
 | PATCH  | `/api/notas-entrada/:id` | Corregir una nota pendiente (secretaria, admin) |
-| POST   | `/api/notas-entrada/:id/liberar` | Liberar pedido: el piloto ya lo recogió (admin) |
+| POST   | `/api/notas-entrada/:id/liberar` | Liberar pedido: el piloto ya lo recogió; su materia prima se suma a la existencia (admin) |
 | POST   | `/api/notas-entrada/:id/facturar` | Marcar un pedido liberado como facturado: número y fecha de factura (admin, secretaria) |
 | DELETE | `/api/notas-entrada/:id/factura`  | Quitar la factura marcada por error (admin) |
 | DELETE | `/api/notas-entrada/:id` | Eliminar una nota pendiente (admin) |
@@ -100,6 +100,11 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/clientes`       | Agregar cliente: nombre, NIT (solo números con K opcional, o C/F; no se repite salvo C/F), teléfono y dirección opcionales (admin, secretaria, vendedor, caja) |
 | PATCH  | `/api/clientes/:id`   | Editar o activar/desactivar cliente (admin, secretaria, vendedor, caja) |
 | DELETE | `/api/clientes/:id`   | Eliminar cliente sin salidas ni facturas (admin) |
+| GET    | `/api/salidas`        | Listar salidas de bodega; filtros `desde`, `hasta` (AAAA-MM-DD) y `clienteId` (todos los roles) |
+| POST   | `/api/salidas`        | Registrar salida: fecha, cliente y materia prima con cantidad; resta la existencia y no deja quedar en negativo (admin, bodeguero) |
+| DELETE | `/api/salidas/:id`    | Anular una salida registrada por error; devuelve la existencia (admin) |
+| GET    | `/api/inventario/movimientos` | Kárdex: compras (pedidos liberados), salidas y ajustes con la existencia resultante; filtros `productoId`, `tipo`, `desde`, `hasta` (todos los roles) |
+| POST   | `/api/inventario/ajustes`     | Conteo físico: la existencia pasa a la contada y se anota la diferencia (inventario inicial o corrección) (admin) |
 | GET    | `/api/productos`      | Listar materia prima |
 | GET    | `/api/productos/:id`  | Obtener materia prima |
 | POST   | `/api/productos`      | Crear materia prima; el código (MP-0001…) es automático y el stock empieza en 0 (admin, secretaria) |

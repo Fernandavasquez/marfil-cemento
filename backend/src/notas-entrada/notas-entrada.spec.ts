@@ -5,6 +5,7 @@ import { validate } from 'class-validator';
 import type { Repository } from 'typeorm';
 import type { ProductosService } from '../productos/productos.service.js';
 import type { BancosService } from '../bancos/bancos.service.js';
+import type { InventarioService } from '../inventario/inventario.service.js';
 import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import { EstadoNotaEntrada, FormaPago, type NotaEntrada } from './entities/nota-entrada.entity.js';
 import {
@@ -68,6 +69,7 @@ describe('NotasEntradaService.create (varias materias primas)', () => {
       repo as unknown as Repository<NotaEntrada>,
       productos as unknown as ProductosService,
       bancos as unknown as BancosService,
+      {} as InventarioService,
     );
     return { repo, bancos, manager, service };
   };
@@ -173,6 +175,7 @@ describe('NotasEntradaService.findAll (filtros)', () => {
       repo as unknown as Repository<NotaEntrada>,
       {} as ProductosService,
       {} as BancosService,
+      {} as InventarioService,
     );
     return { repo, service };
   };
@@ -264,6 +267,7 @@ describe('NotasEntradaService.facturar', () => {
       repo as unknown as Repository<NotaEntrada>,
       {} as ProductosService,
       {} as BancosService,
+      {} as InventarioService,
     );
     return { repo, service };
   };
@@ -309,5 +313,47 @@ describe('NotaEntradaPolicy (facturación)', () => {
     expect(policy.facturar(con(RolUsuario.CAJA))).toBe(false);
     expect(policy.deshacerFactura(con(RolUsuario.SECRETARIA))).toBe(false);
     expect(policy.deshacerFactura(con(RolUsuario.ADMIN))).toBe(true);
+  });
+});
+
+describe('NotasEntradaService.liberar (suma a la existencia)', () => {
+  const usuario = { id: 'u' } as Usuario;
+  const crear = (estado: EstadoNotaEntrada) => {
+    const manager = {
+      findOne: vi.fn(async () => ({ id: 'n1', numeroPedido: '0112697063', estado })),
+      update: vi.fn(async (..._args: unknown[]) => ({ affected: 1 })),
+      find: vi.fn(async () => [
+        { producto: { id: 'a' }, cantidad: 630 },
+        { producto: { id: 'b' }, cantidad: 35 },
+      ]),
+    };
+    const repo = {
+      findOne: vi.fn(async () => ({ id: 'n1' })),
+      manager: { transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)) },
+    };
+    const inventario = { mover: vi.fn(async (..._args: unknown[]) => ({})) };
+    const service = new NotasEntradaService(
+      repo as unknown as Repository<NotaEntrada>,
+      {} as ProductosService,
+      {} as BancosService,
+      inventario as unknown as InventarioService,
+    );
+    return { manager, inventario, service };
+  };
+
+  it('marca liberado y anota una compra por cada materia prima', async () => {
+    const { manager, inventario, service } = crear(EstadoNotaEntrada.PENDIENTE);
+    await service.liberar('n1', usuario);
+    expect(manager.update.mock.calls[0][2]).toMatchObject({ estado: 'liberado' });
+    expect(inventario.mover).toHaveBeenCalledTimes(2);
+    expect(inventario.mover.mock.calls[0][1]).toMatchObject({ productoId: 'a', cantidad: 630, tipo: 'compra', notaId: 'n1' });
+    expect(inventario.mover.mock.calls[1][1]).toMatchObject({ productoId: 'b', cantidad: 35 });
+  });
+
+  it('no suma dos veces si el pedido ya estaba liberado', async () => {
+    const { manager, inventario, service } = crear(EstadoNotaEntrada.LIBERADO);
+    await expect(service.liberar('n1', usuario)).rejects.toThrow(/ya fue liberado/);
+    expect(manager.update).not.toHaveBeenCalled();
+    expect(inventario.mover).not.toHaveBeenCalled();
   });
 });

@@ -4,13 +4,17 @@ import {
   UNIDADES,
   type Banco,
   type Cliente,
+  type LineaSalida,
+  type MovimientoInventario,
+  type Salida,
+  TIPOS_MOVIMIENTO,
   type Categoria,
   type LineaNotaEntrada,
   type NotaEntrada,
   type Producto,
 } from "./api";
 import type { Reporte } from "./exportar";
-import { formatoDia, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales } from "./formato";
+import { formatoCantidad, formatoDia, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
 
 export const textoEstadoNota = (n: NotaEntrada) =>
   n.facturadoEn ? "Facturado" : n.estado === "liberado" ? "Liberado" : "Pendiente";
@@ -165,6 +169,76 @@ export function reporteClientes(clientes: Cliente[]): Reporte<Cliente> {
         { titulo: "Teléfono", valor: (c) => c.telefono ?? "", ancho: 16 },
         { titulo: "Dirección", valor: (c) => c.direccion ?? "", ancho: 45 },
         { titulo: "Estado", valor: (c) => (c.activo ? "Activo" : "Desactivado"), ancho: 13 },
+      ],
+    },
+  };
+}
+
+/** Salidas: el Excel lleva una fila por materia prima; el PDF, una fila por salida. */
+export function reporteSalidas(
+  salidas: Salida[],
+  filtros: string[],
+): Reporte<{ salida: Salida; linea: LineaSalida }, Salida> {
+  return {
+    titulo: "Salidas de bodega",
+    archivo: "salidas-bodega",
+    filtros,
+    excel: {
+      filas: salidas.flatMap((salida) => salida.lineas.map((linea) => ({ salida, linea }))),
+      columnas: [
+        { titulo: "N.º de salida", valor: (f) => formatoSalida(f.salida.numero), ancho: 13 },
+        { titulo: "Fecha", valor: (f) => formatoDia(f.salida.fecha), ancho: 12 },
+        { titulo: "Cliente", valor: (f) => f.salida.cliente.nombre, ancho: 30 },
+        { titulo: "NIT", valor: (f) => formatoNit(f.salida.cliente.nit), ancho: 14 },
+        { titulo: "Código", valor: (f) => f.linea.producto.codigo, ancho: 10 },
+        { titulo: "Materia prima", valor: (f) => f.linea.producto.nombre, ancho: 28 },
+        { titulo: "Cantidad", valor: (f) => f.linea.cantidad, tipo: "numero", ancho: 10, total: true },
+        { titulo: "Observaciones", valor: (f) => f.salida.observaciones, ancho: 30 },
+        { titulo: "Registró", valor: (f) => f.salida.registradoPor.nombre, ancho: 18 },
+      ],
+    },
+    pdf: {
+      filas: salidas,
+      columnas: [
+        { titulo: "Salida", valor: (s) => `${formatoSalida(s.numero)}\n${formatoDia(s.fecha)}` },
+        { titulo: "Cliente", valor: (s) => `${s.cliente.nombre}\nNIT ${formatoNit(s.cliente.nit)}` },
+        {
+          titulo: "Materia prima",
+          valor: (s) => s.lineas.map((l) => `${formatoCantidad(l.cantidad)} · ${l.producto.nombre}`).join("\n"),
+        },
+        { titulo: "Observaciones", valor: (s) => s.observaciones ?? "" },
+        { titulo: "Registró", valor: (s) => s.registradoPor.nombre },
+      ],
+    },
+  };
+}
+
+const textoTipo = (t: MovimientoInventario["tipo"]) => TIPOS_MOVIMIENTO.find((x) => x.valor === t)?.texto ?? t;
+
+/** Detalle de un movimiento: de qué pedido, salida o conteo viene. */
+export function detalleMovimiento(m: MovimientoInventario): string {
+  if (m.nota) return `Pedido ${m.nota.numeroPedido}`;
+  if (m.salida) return `${formatoSalida(m.salida.numero)} · ${m.salida.cliente.nombre}`;
+  return m.motivo ?? "";
+}
+
+export function reporteMovimientos(movimientos: MovimientoInventario[], filtros: string[]): Reporte<MovimientoInventario> {
+  return {
+    titulo: "Movimientos de inventario",
+    archivo: "movimientos-inventario",
+    filtros,
+    excel: {
+      filas: movimientos,
+      columnas: [
+        { titulo: "Fecha", valor: (m) => formatoDia(m.fecha), ancho: 12 },
+        { titulo: "Código", valor: (m) => m.producto.codigo, ancho: 10 },
+        { titulo: "Materia prima", valor: (m) => m.producto.nombre, ancho: 28 },
+        { titulo: "Tipo", valor: (m) => textoTipo(m.tipo), ancho: 24 },
+        { titulo: "Detalle", valor: (m) => detalleMovimiento(m), ancho: 34 },
+        { titulo: "Entra", valor: (m) => (m.cantidad > 0 ? m.cantidad : null), tipo: "numero", ancho: 10, total: true },
+        { titulo: "Sale", valor: (m) => (m.cantidad < 0 ? -m.cantidad : null), tipo: "numero", ancho: 10, total: true },
+        { titulo: "Existencia", valor: (m) => m.stockResultante, tipo: "numero", ancho: 11 },
+        { titulo: "Usuario", valor: (m) => m.usuario?.nombre ?? "", ancho: 18 },
       ],
     },
   };

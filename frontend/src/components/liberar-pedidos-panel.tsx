@@ -83,7 +83,7 @@ export function LiberarPedidosPanel() {
             ))}
           </ul>
           <p>
-            El pedido pasará a <strong>Liberados</strong>.
+            El pedido pasará a <strong>Liberados</strong> y esta materia prima se sumará a la existencia. No se puede deshacer.
           </p>
         </>
       ),

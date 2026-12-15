@@ -47,3 +47,9 @@ export function nitValido(valor: string): boolean {
   const nit = valor.toUpperCase().replace(/[\s.-]/g, "");
   return nit === "CF" || nit === "C/F" || /^\d{1,13}K?$/.test(nit);
 }
+
+/** Número de salida con ceros: 12 → S-000012. */
+export const formatoSalida = (numero: number) => `S-${String(numero).padStart(6, "0")}`;
+
+/** Cantidad entera con separador de miles. */
+export const formatoCantidad = (n: number) => n.toLocaleString("es-GT");

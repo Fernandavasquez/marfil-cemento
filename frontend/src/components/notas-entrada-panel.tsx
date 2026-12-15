@@ -14,6 +14,7 @@ import {
 } from "@/lib/api";
 import { formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
+import { ComboBuscar } from "./combo-buscar";
 import { NotasTabla } from "./notas-tabla";
 import { useUsuario } from "./sesion";
 
@@ -212,16 +213,19 @@ export function NotasEntradaPanel() {
                     <span className="hidden pb-2 text-sm font-medium text-stone-400 lg:block">{i + 1}.</span>
                     <label className={`${etiqueta} col-span-2 lg:col-span-1`}>
                       Materia prima
-                      <select required value={l.productoId} onChange={(e) => cambiarLinea(l.clave, { productoId: e.target.value })} className={input}>
-                        <option value="" disabled>
-                          {productos.length ? "Selecciona la materia prima" : "Primero registra materia prima"}
-                        </option>
-                        {productos.map((p) => (
-                          <option key={p.id} value={p.id} disabled={elegidasEnOtras.has(p.id)}>
-                            {p.codigo} · {p.nombre}
-                          </option>
-                        ))}
-                      </select>
+                      <ComboBuscar
+                        required
+                        valor={l.productoId}
+                        onCambiar={(v) => cambiarLinea(l.clave, { productoId: v })}
+                        placeholder={productos.length ? "Escribe el nombre o código" : "Primero registra materia prima"}
+                        opciones={productos.map((p) => ({
+                          valor: p.id,
+                          texto: p.nombre,
+                          detalle: p.codigo,
+                          deshabilitada: elegidasEnOtras.has(p.id),
+                        }))}
+                        className={input}
+                      />
                     </label>
                     <label className={etiqueta}>
                       Cantidad

@@ -1,0 +1,440 @@
+"use client";
+
+import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  clientesApi,
+  productosApi,
+  salidasApi,
+  UNIDADES,
+  type Cliente,
+  type Producto,
+  type Salida,
+} from "@/lib/api";
+import { formatoCantidad, formatoDia, formatoNit, formatoSalida, hoyLocal } from "@/lib/formato";
+import { reporteSalidas } from "@/lib/reportes";
+import { useConfirmar } from "./confirmar-dialogo";
+import { ComboBuscar } from "./combo-buscar";
+import { ExportarBoton } from "./exportar-boton";
+import { useUsuario } from "./sesion";
+
+/** Igual que el límite del backend. */
+const MAX_LINEAS = 30;
+
+interface LineaForm {
+  clave: number;
+  productoId: string;
+  cantidad: string;
+}
+
+let siguienteClave = 1;
+const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, productoId: "", cantidad: "" });
+
+const unidad = (p: Producto, n: number) => {
+  const texto = UNIDADES.find((u) => u.valor === p.unidad)?.texto.toLowerCase() ?? p.unidad;
+  return n === 1 || p.unidad === "kg" || p.unidad === "m3" ? texto : `${texto}s`;
+};
+
+/** Primer día del mes actual, AAAA-MM-DD. */
+const inicioDeMes = () => `${hoyLocal().slice(0, 7)}-01`;
+
+/**
+ * Se arma solo en el navegador, con la sesión ya cargada: los campos de fecha toman
+ * el día de hoy, y eso no se puede calcular al generar la página en el servidor.
+ */
+export function SalidasPanel() {
+  const usuario = useUsuario();
+  if (!usuario) return <p className="text-sm text-stone-500">Cargando…</p>;
+  return <SalidasPanelContenido />;
+}
+
+function SalidasPanelContenido() {
+  const usuario = useUsuario();
+  const puedeRegistrar = usuario?.rol === "admin" || usuario?.rol === "bodeguero";
+  const puedeAnular = usuario?.rol === "admin";
+  const [confirmar, dialogo] = useConfirmar();
+
+  const [salidas, setSalidas] = useState<Salida[]>([]);
+  const [clientes, setClientes] = useState<Cliente[]>([]);
+  const [productos, setProductos] = useState<Producto[]>([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [exito, setExito] = useState<string | null>(null);
+  const [guardando, setGuardando] = useState(false);
+
+  // Formulario
+  const [fecha, setFecha] = useState(hoyLocal);
+  const [clienteId, setClienteId] = useState("");
+  const [lineas, setLineas] = useState<LineaForm[]>(() => [lineaVacia()]);
+  const [observaciones, setObservaciones] = useState("");
+
+  // Filtros de la lista
+  const [desde, setDesde] = useState(inicioDeMes);
+  const [hasta, setHasta] = useState("");
+  const [filtroCliente, setFiltroCliente] = useState("");
+
+  const cargarSalidas = useCallback(async () => {
+    try {
+      setSalidas(await salidasApi.listar({ desde, hasta, clienteId: filtroCliente }));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al cargar las salidas");
+    }
+  }, [desde, hasta, filtroCliente]);
+
+  const cargarProductos = useCallback(async () => {
+    try {
+      setProductos((await productosApi.listar()).filter((p) => p.activo));
+    } catch {
+      // Sin la lista no se puede registrar, pero la tabla de salidas sigue sirviendo.
+    }
+  }, []);
+
+  useEffect(() => {
+    let activo = true;
+    salidasApi
+      .listar({ desde, hasta, clienteId: filtroCliente })
+      .then((data) => {
+        if (activo) {
+          setSalidas(data);
+          setError(null);
+        }
+      })
+      .catch((e: Error) => {
+        if (activo) setError(e.message);
+      })
+      .finally(() => {
+        if (activo) setCargando(false);
+      });
+    return () => {
+      activo = false;
+    };
+  }, [desde, hasta, filtroCliente]);
+
+  useEffect(() => {
+    let activo = true;
+    clientesApi
+      .listar()
+      .then((data) => {
+        if (activo) setClientes(data);
+      })
+      .catch(() => undefined);
+    productosApi
+      .listar()
+      .then((data) => {
+        if (activo) setProductos(data.filter((p) => p.activo));
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, []);
+
+  const clientesActivos = useMemo(() => clientes.filter((c) => c.activo), [clientes]);
+  const porId = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
+
+  /** Líneas que piden más de lo que hay en el sistema. */
+  const faltantes = lineas.filter((l) => {
+    const p = porId.get(l.productoId);
+    return p && Number(l.cantidad) > p.stock;
+  });
+
+  function cambiarLinea(clave: number, cambios: Partial<LineaForm>) {
+    setLineas((actuales) => actuales.map((l) => (l.clave === clave ? { ...l, ...cambios } : l)));
+  }
+
+  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const cliente = clientes.find((c) => c.id === clienteId);
+    setGuardando(true);
+    setExito(null);
+    try {
+      const salida = await salidasApi.crear({
+        fecha,
+        clienteId,
+        lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad) })),
+        observaciones: observaciones.trim() || undefined,
+      });
+      setClienteId("");
+      setLineas([lineaVacia()]);
+      setObservaciones("");
+      setFecha(hoyLocal());
+      setError(null);
+      setExito(`Salida ${formatoSalida(salida.numero)} registrada para ${cliente?.nombre ?? "el cliente"}. La existencia ya se descontó.`);
+      await Promise.all([cargarSalidas(), cargarProductos()]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Error al guardar");
+      // La existencia pudo cambiar por otra salida: muestra la actual.
+      await cargarProductos();
+    } finally {
+      setGuardando(false);
+    }
+  }
+
+  async function anular(s: Salida) {
+    const ok = await confirmar({
+      titulo: `Anular la salida ${formatoSalida(s.numero)}`,
+      mensaje: (
+        <>
+          Se borrará la salida de <strong>{s.cliente.nombre}</strong> del {formatoDia(s.fecha)} y su materia prima
+          regresará a la existencia. Úsalo solo si se registró por error. No se puede deshacer.
+        </>
+      ),
+      confirmar: "Anular salida",
+      peligro: true,
+    });
+    if (!ok) return;
+    try {
+      await salidasApi.anular(s.id);
+      setError(null);
+      setExito(`Salida ${formatoSalida(s.numero)} anulada; la existencia se devolvió.`);
+      await Promise.all([cargarSalidas(), cargarProductos()]);
+    } catch (e) {
+      setExito(null);
+      setError(e instanceof Error ? e.message : "Error al anular");
+    }
+  }
+
+  const filtrosTexto = [
+    desde || hasta ? `Fechas: ${desde ? formatoDia(desde) : "inicio"} a ${hasta ? formatoDia(hasta) : "hoy"}` : "",
+    filtroCliente ? `Cliente: ${clientes.find((c) => c.id === filtroCliente)?.nombre ?? ""}` : "",
+  ].filter(Boolean);
+
+  const input =
+    "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
+  const etiqueta = "flex flex-col gap-1 text-xs font-medium text-stone-600";
+
+  return (
+    <div className="flex flex-col gap-8">
+      {dialogo}
+      {puedeRegistrar && (
+        <section className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
+          <h2 className="mb-4 text-lg font-semibold">Nueva salida</h2>
+          <form onSubmit={onSubmit} className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <label className={etiqueta}>
+              Fecha
+              <input type="date" required value={fecha} max={hoyLocal()} onChange={(e) => setFecha(e.target.value)} className={input} />
+            </label>
+            <label className={`${etiqueta} sm:col-span-1 lg:col-span-3`}>
+              Cliente
+              <ComboBuscar
+                required
+                valor={clienteId}
+                onCambiar={setClienteId}
+                placeholder={clientesActivos.length ? "Escribe el nombre o NIT del cliente" : "Aún no hay clientes"}
+                opciones={clientesActivos.map((c) => ({ valor: c.id, texto: c.nombre, detalle: `NIT ${formatoNit(c.nit)}`, buscarTambien: c.nit }))}
+                className={input}
+              />
+              {clientesActivos.length === 0 && (
+                <span className="font-normal text-stone-500">
+                  {usuario?.rol === "admin" ? (
+                    <Link href="/clientes" className="underline">
+                      Agregar clientes
+                    </Link>
+                  ) : (
+                    "Pide a caja, vendedor o secretaria que registre al cliente."
+                  )}
+                </span>
+              )}
+            </label>
+
+            <fieldset className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Materia prima que sale</legend>
+              {lineas.map((l, i) => {
+                const elegidasEnOtras = new Set(lineas.filter((o) => o.clave !== l.clave).map((o) => o.productoId));
+                const p = porId.get(l.productoId);
+                const pide = Number(l.cantidad);
+                const falta = p && pide > p.stock;
+                return (
+                  <div key={l.clave} className="grid grid-cols-2 items-start gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 lg:grid-cols-[2rem_1fr_10rem_auto]">
+                    <span className="hidden pt-7 text-sm font-medium text-stone-400 lg:block">{i + 1}.</span>
+                    <label className={`${etiqueta} col-span-2 lg:col-span-1`}>
+                      Materia prima
+                      <ComboBuscar
+                        required
+                        valor={l.productoId}
+                        onCambiar={(v) => cambiarLinea(l.clave, { productoId: v })}
+                        placeholder="Escribe el nombre o código"
+                        opciones={productos.map((prod) => ({
+                          valor: prod.id,
+                          texto: prod.nombre,
+                          detalle: `hay ${formatoCantidad(prod.stock)}`,
+                          buscarTambien: prod.codigo,
+                          deshabilitada: elegidasEnOtras.has(prod.id),
+                        }))}
+                        className={input}
+                      />
+                    </label>
+                    <label className={etiqueta}>
+                      Cantidad
+                      <input
+                        type="number"
+                        min="1"
+                        step="1"
+                        required
+                        value={l.cantidad}
+                        onChange={(e) => cambiarLinea(l.clave, { cantidad: e.target.value })}
+                        placeholder="0"
+                        aria-invalid={!!falta}
+                        className={`${input} ${falta ? "border-red-400" : ""}`}
+                      />
+                      {p && (
+                        <span className={`font-normal ${falta ? "text-red-600" : "text-stone-500"}`}>
+                          {falta
+                            ? `Solo hay ${formatoCantidad(p.stock)} ${unidad(p, p.stock)}`
+                            : pide > 0
+                              ? `Quedarán ${formatoCantidad(p.stock - pide)}`
+                              : `Hay ${formatoCantidad(p.stock)} ${unidad(p, p.stock)}`}
+                        </span>
+                      )}
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setLineas((a) => a.filter((x) => x.clave !== l.clave))}
+                      disabled={lineas.length === 1}
+                      title="Quitar esta línea"
+                      className="mt-5 rounded-md px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:invisible"
+                    >
+                      Quitar
+                    </button>
+                  </div>
+                );
+              })}
+              <div>
+                <button
+                  type="button"
+                  onClick={() => setLineas((a) => [...a, lineaVacia()])}
+                  disabled={lineas.length >= MAX_LINEAS || lineas.length >= productos.length}
+                  className="rounded-md border border-dashed border-stone-400 px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-50 disabled:opacity-40"
+                >
+                  + Agregar materia prima
+                </button>
+              </div>
+            </fieldset>
+
+            <label className={`${etiqueta} sm:col-span-2 lg:col-span-4`}>
+              <span>
+                Observaciones <span className="font-normal text-stone-400">(opcional)</span>
+              </span>
+              <input
+                value={observaciones}
+                onChange={(e) => setObservaciones(e.target.value)}
+                maxLength={300}
+                placeholder="Ej. Piloto, placa del camión, n.º de envío"
+                className={input}
+              />
+            </label>
+
+            {faltantes.length > 0 && (
+              <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800 sm:col-span-2 lg:col-span-4">
+                No hay suficiente en el sistema. Si en bodega sí hay, el administrador debe corregir la existencia en{" "}
+                <Link href="/materia-prima" className="font-medium underline">
+                  Materia prima
+                </Link>{" "}
+                (Ajustar existencia).
+              </p>
+            )}
+
+            <button
+              type="submit"
+              disabled={guardando || faltantes.length > 0}
+              className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50 sm:col-span-2 lg:col-span-4"
+            >
+              {guardando ? "Guardando…" : "Registrar salida"}
+            </button>
+          </form>
+        </section>
+      )}
+
+      {exito && (
+        <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{exito}</p>
+      )}
+      {error && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
+
+      <section className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-3">
+          <h2 className="mr-auto text-lg font-semibold">Salidas registradas</h2>
+          <label className={etiqueta}>
+            Desde
+            <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} className={input} />
+          </label>
+          <label className={etiqueta}>
+            Hasta
+            <input type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} className={input} />
+          </label>
+          <label className={etiqueta}>
+            Cliente
+            <div className="min-w-56">
+              <ComboBuscar
+                valor={filtroCliente}
+                onCambiar={setFiltroCliente}
+                ariaLabel="Filtrar por cliente"
+                opciones={[{ valor: "", texto: "Todos" }, ...clientes.map((c) => ({ valor: c.id, texto: c.nombre, detalle: formatoNit(c.nit), buscarTambien: c.nit }))]}
+                className={input}
+              />
+            </div>
+          </label>
+          <ExportarBoton cantidad={salidas.length} reporte={() => reporteSalidas(salidas, filtrosTexto)} />
+        </div>
+
+        <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
+              <tr>
+                <th className="px-4 py-3">Salida</th>
+                <th className="px-4 py-3">Cliente</th>
+                <th className="px-4 py-3">Materia prima</th>
+                <th className="px-4 py-3">Registró</th>
+                {puedeAnular && <th className="px-4 py-3" />}
+              </tr>
+            </thead>
+            <tbody>
+              {cargando ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-stone-500">Cargando…</td>
+                </tr>
+              ) : salidas.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-6 text-center text-stone-500">No hay salidas en estas fechas.</td>
+                </tr>
+              ) : (
+                salidas.map((s) => (
+                  <tr key={s.id} className="border-b border-stone-100 align-top last:border-0">
+                    <td className="px-4 py-3 whitespace-nowrap">
+                      <div className="font-mono font-medium">{formatoSalida(s.numero)}</div>
+                      <div className="text-xs text-stone-500">{formatoDia(s.fecha)}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium">{s.cliente.nombre}</div>
+                      <div className="text-xs text-stone-500">NIT {formatoNit(s.cliente.nit)}</div>
+                    </td>
+                    <td className="px-4 py-3">
+                      <ul className="flex flex-col gap-0.5">
+                        {s.lineas.map((l) => (
+                          <li key={l.id}>
+                            <span className="font-medium tabular-nums">{formatoCantidad(l.cantidad)}</span> · {l.producto.nombre}
+                          </li>
+                        ))}
+                      </ul>
+                      {s.observaciones && <div className="mt-1 text-xs text-stone-500">{s.observaciones}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-xs text-stone-600">{s.registradoPor.nombre}</td>
+                    {puedeAnular && (
+                      <td className="px-4 py-3 text-right">
+                        <button onClick={() => anular(s)} className="text-xs text-red-600 hover:underline">
+                          Anular
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}

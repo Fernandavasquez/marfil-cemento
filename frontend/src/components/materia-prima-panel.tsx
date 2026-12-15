@@ -13,6 +13,7 @@ import {
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
+import { AjustarExistenciaDialogo } from "./ajustar-existencia-dialogo";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
 import { reporteMateriaPrima } from "@/lib/reportes";
@@ -82,6 +83,8 @@ export function MateriaPrimaPanel() {
   const [busqueda, setBusqueda] = useState("");
   const [categoria, setCategoria] = useState("todas");
   const [verInactivas, setVerInactivas] = useState(false);
+  const [ajustando, setAjustando] = useState<Producto | null>(null);
+  const puedeAjustar = usuario?.rol === "admin";
 
   const cargar = useCallback(async () => {
     try {
@@ -190,8 +193,8 @@ export function MateriaPrimaPanel() {
     const ok = await confirmar({
       titulo: `${accion} ${p.nombre}`,
       mensaje: p.activo
-        ? "Dejará de aparecer para notas de entrada nuevas. Su historial se conserva y puedes activarla de nuevo cuando quieras."
-        : "Volverá a aparecer para registrar notas de entrada.",
+        ? "Dejará de aparecer en notas de entrada y salidas nuevas. Su historial y su existencia se conservan, y puedes activarla de nuevo cuando quieras."
+        : "Volverá a aparecer en notas de entrada y salidas.",
       confirmar: accion,
     });
     if (!ok) return;
@@ -215,6 +218,18 @@ export function MateriaPrimaPanel() {
   return (
     <div className="flex flex-col gap-8">
       {dialogo}
+      {ajustando && (
+        <AjustarExistenciaDialogo
+          producto={ajustando}
+          onCerrar={() => setAjustando(null)}
+          onAjustado={(mensaje) => {
+            setAjustando(null);
+            setError(null);
+            setExito(mensaje);
+            void cargar();
+          }}
+        />
+      )}
       {puedeGestionar && (
         <section
           className={`rounded-xl border bg-white p-6 shadow-sm ${editando ? "border-amber-300 ring-2 ring-amber-100" : "border-stone-200"}`}
@@ -405,6 +420,11 @@ export function MateriaPrimaPanel() {
                           <button onClick={() => empezarEdicion(p)} className="text-xs font-medium text-stone-800 hover:underline">
                             Editar
                           </button>
+                          {puedeAjustar && (
+                            <button onClick={() => setAjustando(p)} className="text-xs text-stone-700 hover:underline">
+                              Ajustar existencia
+                            </button>
+                          )}
                           <button onClick={() => alternarActivo(p)} className="text-xs text-stone-500 hover:underline">
                             {p.activo ? "Desactivar" : "Activar"}
                           </button>

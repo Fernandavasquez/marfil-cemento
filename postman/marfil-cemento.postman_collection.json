@@ -1643,6 +1643,212 @@
       ]
     },
     {
+      "name": "Salidas e inventario",
+      "description": "Solo validaciones y consultas: no mueven la existencia real.",
+      "item": [
+        {
+          "name": "Listar salidas",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Es una lista', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/salidas?desde=2026-01-01"
+          }
+        },
+        {
+          "name": "Salida sin líneas ni cliente (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/salidas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"2026-12-01\",\n  \"clienteId\": \"x\",\n  \"lineas\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "Salida con fecha futura (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));",
+                  "pm.test('Avisa la fecha', () => pm.expect(pm.response.json().message).to.include('futura'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/salidas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"2999-01-01\",\n  \"clienteId\": \"00000000-0000-4000-8000-000000000000\",\n  \"lineas\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"cantidad\": 1\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Salida a cliente inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/salidas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"2026-12-01\",\n  \"clienteId\": \"00000000-0000-4000-8000-000000000000\",\n  \"lineas\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"cantidad\": 1\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Anular salida inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/salidas/00000000-0000-4000-8000-000000000000"
+          }
+        },
+        {
+          "name": "Listar movimientos de inventario",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Es una lista', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/inventario/movimientos?desde=2026-01-01"
+          }
+        },
+        {
+          "name": "Ajuste con existencia negativa (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/inventario/ajustes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n  \"existencia\": -5\n}"
+            }
+          }
+        },
+        {
+          "name": "Ajuste de materia prima inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/inventario/ajustes",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n  \"existencia\": 5\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Usuarios (admin)",
       "item": [
         {

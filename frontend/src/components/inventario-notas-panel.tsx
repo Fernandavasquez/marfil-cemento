@@ -11,7 +11,7 @@ import {
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
 import { ExportarBoton } from "./exportar-boton";
-import { NotasTabla } from "./notas-tabla";
+import { NotasListaCompacta } from "./notas-lista-compacta";
 import { reporteNotas } from "@/lib/reportes";
 
 type Todos = "todos";
@@ -148,7 +148,7 @@ export function InventarioNotasPanel() {
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
       )}
 
-      <NotasTabla notas={notas} cargando={cargando} vacio="No hay pedidos con estos filtros." />
+      <NotasListaCompacta notas={notas} cargando={cargando} vacio="No hay pedidos con estos filtros." />
     </div>
   );
 }

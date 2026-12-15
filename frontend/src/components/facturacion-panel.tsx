@@ -7,7 +7,7 @@ import { formatoQuetzales } from "@/lib/formato";
 import { useConfirmar } from "./confirmar-dialogo";
 import { FacturarDialogo } from "./facturar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
-import { NotasTabla } from "./notas-tabla";
+import { NotasListaCompacta } from "./notas-lista-compacta";
 import { useUsuario } from "./sesion";
 
 type Vista = "no" | "si";
@@ -255,7 +255,7 @@ export function FacturacionPanel() {
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
       )}
 
-      <NotasTabla
+      <NotasListaCompacta
         notas={notas}
         cargando={cargando}
         vacio={

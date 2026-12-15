@@ -15,7 +15,7 @@ import {
 import { formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
-import { NotasTabla } from "./notas-tabla";
+import { NotasListaCompacta } from "./notas-lista-compacta";
 import { useUsuario } from "./sesion";
 
 /** Mismo cálculo que el backend: enteros para evitar errores de coma flotante. */
@@ -339,7 +339,7 @@ export function NotasEntradaPanel() {
             Ver inventario completo →
           </Link>
         </div>
-        <NotasTabla notas={notas} cargando={cargando} vacio="Aún no hay notas de entrada." />
+        <NotasListaCompacta notas={notas} cargando={cargando} vacio="Aún no hay notas de entrada." />
       </section>
     </div>
   );

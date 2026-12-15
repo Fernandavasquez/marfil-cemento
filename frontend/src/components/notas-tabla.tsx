@@ -1,14 +1,5 @@
-import type { ReactNode } from "react";
-import { textoFormaPago, type NotaEntrada } from "@/lib/api";
-import { formatoDia, formatoFecha, formatoPrecio, formatoQuetzales } from "@/lib/formato";
-
-interface Props {
-  notas: NotaEntrada[];
-  cargando: boolean;
-  vacio: string;
-  /** Botones por fila (por ejemplo Liberar / Eliminar). */
-  acciones?: (nota: NotaEntrada) => ReactNode;
-}
+import type { NotaEntrada } from "@/lib/api";
+import { formatoDia, formatoFecha } from "@/lib/formato";
 
 /** compacto: solo la etiqueta y una línea, para listas cortas. */
 export function EstadoNota({ nota, compacto = false }: { nota: NotaEntrada; compacto?: boolean }) {
@@ -55,73 +46,6 @@ export function EstadoNota({ nota, compacto = false }: { nota: NotaEntrada; comp
           {nota.liberadoPor && ` · ${nota.liberadoPor.nombre}`}
         </div>
       )}
-    </div>
-  );
-}
-
-export function NotasTabla({ notas, cargando, vacio, acciones }: Props) {
-  const columnas = acciones ? 7 : 6;
-  return (
-    <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
-      <table className="w-full text-left text-sm">
-        <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
-          <tr>
-            <th className="px-4 py-3">Pedido</th>
-            <th className="px-4 py-3">Materia prima</th>
-            <th className="px-4 py-3">Lugar de entrega</th>
-            <th className="px-4 py-3 text-right">Total</th>
-            <th className="px-4 py-3">Pago</th>
-            <th className="px-4 py-3">Estado</th>
-            {acciones && <th className="px-4 py-3" />}
-          </tr>
-        </thead>
-        <tbody>
-          {cargando ? (
-            <tr>
-              <td colSpan={columnas} className="px-4 py-6 text-center text-stone-500">Cargando…</td>
-            </tr>
-          ) : notas.length === 0 ? (
-            <tr>
-              <td colSpan={columnas} className="px-4 py-6 text-center text-stone-500">{vacio}</td>
-            </tr>
-          ) : (
-            notas.map((n) => (
-              <tr key={n.id} className="border-b border-stone-100 align-top last:border-0">
-                <td className="px-4 py-3">
-                  <div className="font-mono font-medium">{n.numeroPedido}</div>
-                  <div className="text-xs text-stone-500" title={`Registrado el ${formatoFecha(n.creadoEn)}`}>{formatoDia(n.fechaPedido)}</div>
-                </td>
-                <td className="px-4 py-3">
-                  <ul className="flex flex-col gap-1.5">
-                    {n.lineas.map((l) => (
-                      <li key={l.id}>
-                        <div className="font-medium">{l.producto.nombre}</div>
-                        <div className="text-xs whitespace-nowrap text-stone-500 tabular-nums">
-                          {l.cantidad.toLocaleString("es-GT")} × {formatoPrecio(l.precioUnitario)} = {formatoQuetzales(l.subtotal)}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </td>
-                <td className="px-4 py-3">{n.lugarEntrega}</td>
-                <td className="px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap">{formatoQuetzales(n.total)}</td>
-                <td className="px-4 py-3">
-                  <div className="font-medium">{textoFormaPago(n.formaPago)}</div>
-                  <div className="text-xs text-stone-600">
-                    {n.banco}
-                    {n.cuenta && ` · ${n.cuenta}`}
-                  </div>
-                  <div className="font-mono text-xs text-stone-500">{n.autorizacion}</div>
-                </td>
-                <td className="px-4 py-3">
-                  <EstadoNota nota={n} />
-                </td>
-                {acciones && <td className="px-4 py-3 text-right whitespace-nowrap">{acciones(n)}</td>}
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
     </div>
   );
 }

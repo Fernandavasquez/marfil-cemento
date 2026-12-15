@@ -24,6 +24,7 @@ import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
 import { ExportarBoton } from "./exportar-boton";
 import { FacturaVista } from "./factura-vista";
+import { ResumenFacturacionClientes } from "./resumen-facturacion";
 import { useUsuario } from "./sesion";
 
 /** Igual que el límite del backend. */
@@ -70,6 +71,8 @@ function Contenido() {
   const [guardando, setGuardando] = useState(false);
   const [anulando, setAnulando] = useState<Factura | null>(null);
   const [viendo, setViendo] = useState<Factura | null>(null);
+  // Sube cada vez que cambian las facturas, para recalcular el resumen por cliente.
+  const [version, setVersion] = useState(0);
 
   // Formulario
   const [serie, setSerie] = useState("");
@@ -88,6 +91,7 @@ function Contenido() {
   const cargarFacturas = useCallback(async () => {
     try {
       setFacturas(await facturasApi.listar({ desde, hasta, clienteId: filtroCliente, estado: estado || undefined }));
+      setVersion((v) => v + 1);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al cargar las facturas");
     }
@@ -462,6 +466,8 @@ function Contenido() {
           </table>
         </div>
       </section>
+
+      <ResumenFacturacionClientes version={version} />
     </div>
   );
 }

@@ -16,6 +16,8 @@ import { ProductosService } from '../productos/productos.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import type { CreateFacturaDto } from './dto/create-factura.dto.js';
 import type { FiltroFacturasDto } from './dto/filtro-facturas.dto.js';
+import type { FiltroResumenDto } from './dto/filtro-resumen.dto.js';
+import { armarResumen, type FilaResumenBruta, type ResumenFacturacion } from './resumen.js';
 import { FacturaLinea } from './entities/factura-linea.entity.js';
 import { EstadoFactura, Factura } from './entities/factura.entity.js';
 
@@ -108,6 +110,55 @@ export class FacturasService {
       where,
       order: { fecha: 'DESC', creadoEn: 'DESC', lineas: { orden: 'ASC' } },
     });
+  }
+
+  /**
+   * Por cliente y materia prima: lo despachado (salidas de bodega) contra lo facturado
+   * (facturas vigentes), y lo que falta por facturar. Las facturas no se ligan a una
+   * salida en particular: se comparan las cantidades del periodo.
+   */
+  async resumenClientes(filtro: FiltroResumenDto = {}): Promise<ResumenFacturacion> {
+    const desde = filtro.desde ?? null;
+    const hasta = filtro.hasta ?? null;
+    const cliente = filtro.clienteId ?? null;
+    const filas: Record<string, unknown>[] = await this.facturasRepo.manager.query(
+      `WITH d AS (
+         SELECT s.cliente_id, l.producto_id, SUM(l.cantidad) AS despachado
+         FROM salidas s JOIN salidas_lineas l ON l.salida_id = s.id
+         WHERE ($1::date IS NULL OR s.fecha >= $1) AND ($2::date IS NULL OR s.fecha <= $2)
+           AND ($3::uuid IS NULL OR s.cliente_id = $3)
+         GROUP BY 1, 2
+       ), f AS (
+         SELECT fa.cliente_id, l.producto_id, SUM(l.cantidad) AS facturado, SUM(l.subtotal) AS monto
+         FROM facturas fa JOIN facturas_lineas l ON l.factura_id = fa.id
+         WHERE fa.estado = 'vigente' AND ($1::date IS NULL OR fa.fecha >= $1) AND ($2::date IS NULL OR fa.fecha <= $2)
+           AND ($3::uuid IS NULL OR fa.cliente_id = $3)
+         GROUP BY 1, 2
+       )
+       SELECT c.id AS cliente_id, c.nombre AS cliente_nombre, c.nit AS cliente_nit,
+              p.id AS producto_id, p.codigo, p.nombre AS producto_nombre, p.precio_venta,
+              COALESCE(d.despachado, 0) AS despachado, COALESCE(f.facturado, 0) AS facturado, COALESCE(f.monto, 0) AS monto
+       FROM d FULL JOIN f ON f.cliente_id = d.cliente_id AND f.producto_id = d.producto_id
+       JOIN clientes c ON c.id = COALESCE(d.cliente_id, f.cliente_id)
+       JOIN productos p ON p.id = COALESCE(d.producto_id, f.producto_id)`,
+      [desde, hasta, cliente],
+    );
+    return armarResumen(
+      filas.map(
+        (r): FilaResumenBruta => ({
+          clienteId: String(r.cliente_id),
+          clienteNombre: String(r.cliente_nombre),
+          clienteNit: String(r.cliente_nit),
+          productoId: String(r.producto_id),
+          productoCodigo: String(r.codigo),
+          productoNombre: String(r.producto_nombre),
+          precioVenta: Number(r.precio_venta),
+          despachado: Number(r.despachado),
+          facturado: Number(r.facturado),
+          montoFacturado: Number(r.monto),
+        }),
+      ),
+    );
   }
 
   async findOne(id: string): Promise<Factura> {

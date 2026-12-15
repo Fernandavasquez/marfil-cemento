@@ -516,3 +516,38 @@ export const controlMensualApi = {
       body: JSON.stringify({ mes, valores }),
     }),
 };
+
+export interface ProductoResumen {
+  id: string;
+  codigo: string;
+  nombre: string;
+  despachado: number;
+  facturado: number;
+  /** Despachado − facturado. Negativo: se facturó más de lo que salió. */
+  porFacturar: number;
+  montoFacturado: number;
+  /** Lo que falta por facturar, a precio de venta actual. */
+  montoPorFacturar: number;
+  sinPrecio: boolean;
+}
+
+export interface ClienteResumen {
+  id: string;
+  nombre: string;
+  nit: string;
+  productos: ProductoResumen[];
+  montoFacturado: number;
+  montoPorFacturar: number;
+  sinPrecio: boolean;
+}
+
+export interface ResumenFacturacion {
+  clientes: ClienteResumen[];
+  montoFacturado: number;
+  montoPorFacturar: number;
+}
+
+export const resumenFacturacionApi = {
+  ver: (filtro: FiltroFechas & { clienteId?: string } = {}) =>
+    request<ResumenFacturacion>(`/facturas/resumen-clientes${consulta(filtro)}`),
+};

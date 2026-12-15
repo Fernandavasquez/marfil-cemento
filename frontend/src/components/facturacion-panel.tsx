@@ -12,6 +12,9 @@ import { useUsuario } from "./sesion";
 
 type Vista = "no" | "si";
 
+/** Suma en centavos para no acumular errores de coma flotante. */
+const sumar = (montos: number[]) => montos.reduce((c, m) => c + Math.round(m * 100), 0) / 100;
+
 const VISTAS: { valor: Vista; texto: string }[] = [
   { valor: "no", texto: "Por facturar" },
   { valor: "si", texto: "Facturados" },
@@ -32,6 +35,9 @@ export function FacturacionPanel() {
   const [exito, setExito] = useState<string | null>(null);
   const [facturando, setFacturando] = useState<NotaEntrada | null>(null);
   const [procesando, setProcesando] = useState<string | null>(null);
+  // Resumen de ambos grupos (sin la búsqueda por número): cuántos y cuánto suman.
+  const [resumen, setResumen] = useState<Record<Vista, { n: number; total: number }> | null>(null);
+  const [version, setVersion] = useState(0);
 
   // Solo pedidos liberados: los pendientes todavía no se recogen.
   const filtro = useCallback(
@@ -69,8 +75,24 @@ export function FacturacionPanel() {
     };
   }, [filtro]);
 
+  useEffect(() => {
+    let activo = true;
+    notasEntradaApi
+      .listar({ estado: "liberado", formaPago: formaPago === "todos" ? undefined : formaPago })
+      .then((data) => {
+        if (!activo) return;
+        const grupo = (lista: NotaEntrada[]) => ({ n: lista.length, total: sumar(lista.map((n) => n.total)) });
+        setResumen({ no: grupo(data.filter((n) => !n.facturadoEn)), si: grupo(data.filter((n) => n.facturadoEn)) });
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [formaPago, version]);
+
   async function recargar() {
     setNotas(await notasEntradaApi.listar(filtro()));
+    setVersion((v) => v + 1);
   }
 
   async function facturado(nota: NotaEntrada) {
@@ -107,7 +129,7 @@ export function FacturacionPanel() {
     }
   }
 
-  const total = notas.reduce((c, n) => c + Math.round(n.total * 100), 0) / 100;
+  const total = sumar(notas.map((n) => n.total));
   const input =
     "rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
 
@@ -140,6 +162,36 @@ export function FacturacionPanel() {
       {dialogo}
       {facturando && (
         <FacturarDialogo nota={facturando} onCerrar={() => setFacturando(null)} onGuardado={facturado} />
+      )}
+
+      {resumen && (
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {([
+            { vista: "no", titulo: "Por facturar", color: "border-amber-300 bg-amber-50 text-amber-900" },
+            { vista: "si", titulo: "Ya facturados", color: "border-green-300 bg-green-50 text-green-900" },
+          ] as const).map((t) => (
+            <button
+              key={t.vista}
+              type="button"
+              onClick={() => setVista(t.vista)}
+              aria-pressed={vista === t.vista}
+              className={`rounded-xl border p-4 text-left shadow-sm transition ${t.color} ${vista === t.vista ? "ring-2 ring-stone-800" : "hover:shadow"}`}
+            >
+              <div className="text-xs font-semibold tracking-wide uppercase">{t.titulo}</div>
+              <div className="mt-1 text-2xl font-semibold tabular-nums">{formatoQuetzales(resumen[t.vista].total)}</div>
+              <div className="text-sm">
+                {resumen[t.vista].n} pedido{resumen[t.vista].n === 1 ? "" : "s"}
+              </div>
+            </button>
+          ))}
+          <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+            <div className="text-xs font-semibold tracking-wide text-stone-500 uppercase">Total liberado</div>
+            <div className="mt-1 text-2xl font-semibold tabular-nums">{formatoQuetzales(sumar([resumen.no.total, resumen.si.total]))}</div>
+            <div className="text-sm text-stone-600">
+              {resumen.no.n + resumen.si.n} pedidos{formaPago !== "todos" ? ` · ${textoFormaPago(formaPago)}` : ""}
+            </div>
+          </div>
+        </div>
       )}
 
       <section className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">

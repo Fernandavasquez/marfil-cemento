@@ -5,6 +5,7 @@ import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import { AnularFacturaDto } from './dto/anular-factura.dto.js';
 import { CreateFacturaDto } from './dto/create-factura.dto.js';
 import { FiltroFacturasDto } from './dto/filtro-facturas.dto.js';
+import { FiltroResumenDto } from './dto/filtro-resumen.dto.js';
 import { FacturaPolicy } from './factura.policy.js';
 import { FacturasService } from './facturas.service.js';
 
@@ -22,6 +23,13 @@ export class FacturasController {
   @Can(FacturaPolicy, 'ver')
   findAll(@Query() filtro: FiltroFacturasDto) {
     return this.facturasService.findAll(filtro);
+  }
+
+  /** Despachado contra facturado por cliente (va antes de ':id'). */
+  @Get('resumen-clientes')
+  @Can(FacturaPolicy, 'ver')
+  resumenClientes(@Query() filtro: FiltroResumenDto) {
+    return this.facturasService.resumenClientes(filtro);
   }
 
   @Get(':id')

@@ -125,3 +125,29 @@ describe('FacturaPolicy', () => {
     expect(policy.anular(con(RolUsuario.ADMIN))).toBe(true);
   });
 });
+
+describe('armarResumen (despachado contra facturado)', () => {
+  const fila = (c: string, p: string, despachado: number, facturado: number, monto: number, precioVenta = 85.5) => ({
+    clienteId: c, clienteNombre: `Cliente ${c}`, clienteNit: 'C/F', productoId: p, productoCodigo: p, productoNombre: `Prod ${p}`,
+    precioVenta, despachado, facturado, montoFacturado: monto,
+  });
+
+  it('calcula por facturar en cantidad y en quetzales, y suma por cliente y en total', async () => {
+    const { armarResumen } = await import('./resumen.js');
+    const r = armarResumen([
+      fila('a', 'MP-1', 120, 100, 8550),
+      fila('a', 'MP-2', 20, 20, 1000, 50),
+      fila('b', 'MP-1', 10, 30, 2565),
+      fila('b', 'MP-3', 5, 0, 0, 0),
+    ]);
+    const a = r.clientes.find((c) => c.id === 'a')!;
+    expect(a.productos[0]).toMatchObject({ porFacturar: 20, montoPorFacturar: 1710 });
+    expect(a).toMatchObject({ montoFacturado: 9550, montoPorFacturar: 1710, sinPrecio: false });
+    const b = r.clientes.find((c) => c.id === 'b')!;
+    // Facturó de más (−20): no suma a "por facturar". El producto sin precio se marca.
+    expect(b.productos[0]).toMatchObject({ porFacturar: -20, montoPorFacturar: 0 });
+    expect(b).toMatchObject({ montoPorFacturar: 0, sinPrecio: true });
+    expect(r).toMatchObject({ montoFacturado: 12115, montoPorFacturar: 1710 });
+    expect(r.clientes[0].id).toBe('a');
+  });
+});

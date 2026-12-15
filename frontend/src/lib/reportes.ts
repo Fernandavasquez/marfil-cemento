@@ -4,6 +4,8 @@ import {
   UNIDADES,
   type Banco,
   type Cliente,
+  type ClienteResumen,
+  type ProductoResumen,
   type Factura,
   type LineaFactura,
   type LineaSalida,
@@ -288,6 +290,32 @@ export function reporteFacturas(
               .join("\n"),
         },
         { titulo: "Total", valor: (f) => (vigente(f) ? f.total : null), tipo: "dinero", total: true },
+      ],
+    },
+  };
+}
+
+/** Despachado contra facturado por cliente: una fila por cliente y materia prima. */
+export function reporteResumenClientes(
+  clientes: ClienteResumen[],
+  filtros: string[],
+): Reporte<{ cliente: ClienteResumen; producto: ProductoResumen }> {
+  return {
+    titulo: "Despachado y facturado por cliente",
+    archivo: "facturado-por-cliente",
+    filtros: [...filtros, "Por facturar en Q: a precio de venta actual"],
+    excel: {
+      filas: clientes.flatMap((cliente) => cliente.productos.map((producto) => ({ cliente, producto }))),
+      columnas: [
+        { titulo: "Cliente", valor: (f) => f.cliente.nombre, ancho: 30 },
+        { titulo: "NIT", valor: (f) => formatoNit(f.cliente.nit), ancho: 14 },
+        { titulo: "Código", valor: (f) => f.producto.codigo, ancho: 10 },
+        { titulo: "Materia prima", valor: (f) => f.producto.nombre, ancho: 28 },
+        { titulo: "Despachado", valor: (f) => f.producto.despachado, tipo: "numero", ancho: 12, total: true },
+        { titulo: "Facturado", valor: (f) => f.producto.facturado, tipo: "numero", ancho: 12, total: true },
+        { titulo: "Por facturar", valor: (f) => f.producto.porFacturar, tipo: "numero", ancho: 12, total: true },
+        { titulo: "Facturado Q", valor: (f) => f.producto.montoFacturado, tipo: "dinero", ancho: 16, total: true },
+        { titulo: "Por facturar Q", valor: (f) => f.producto.montoPorFacturar, tipo: "dinero", ancho: 16, total: true },
       ],
     },
   };

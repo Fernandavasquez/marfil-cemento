@@ -1902,6 +1902,27 @@
           }
         },
         {
+          "name": "Facturado y por facturar por cliente",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Trae clientes y totales', () => { pm.expect(r.clientes).to.be.an('array'); pm.expect(r.montoFacturado).to.be.a('number'); pm.expect(r.montoPorFacturar).to.be.a('number'); });",
+                  "pm.test('Por facturar = despachado − facturado', () => r.clientes.forEach((c) => c.productos.forEach((p) => pm.expect(p.porFacturar).to.eql(p.despachado - p.facturado))));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/facturas/resumen-clientes"
+          }
+        },
+        {
           "name": "Factura sin número ni líneas (400)",
           "event": [
             {

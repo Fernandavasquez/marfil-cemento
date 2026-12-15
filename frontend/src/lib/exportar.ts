@@ -31,6 +31,8 @@ export interface Reporte<T, P = T> {
   archivo: string;
   /** Filtros aplicados, p. ej. ["Estado: Pendientes"]. */
   filtros?: string[];
+  /** Datos del documento en el encabezado del Excel, uno por línea (p. ej. ["Pago", "Abasto"]). */
+  datos?: [string, string][];
   excel: Tabla<T>;
   /** Si se omite, el PDF usa la misma tabla que el Excel. */
   pdf?: Tabla<P>;
@@ -93,6 +95,7 @@ export async function exportarExcel<T, P>(reporte: Reporte<T, P>) {
     ...(reporte.filtros?.length
       ? [{ texto: `Filtros: ${reporte.filtros.join(" · ")}`, fuente: { size: 9, color: { argb: "FF6B6B6B" } } }]
       : []),
+    ...(reporte.datos ?? []).map(([k, v]) => ({ texto: `${k}: ${v}`, fuente: { size: 10 } })),
   ];
   encabezado.forEach((linea, i) => {
     const fila = hoja.getRow(filaInicio + i);

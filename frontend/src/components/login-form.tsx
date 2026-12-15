@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { FormEvent, useState } from "react";
 import { authApi } from "@/lib/api";
+import { CampoPassword } from "./campo-password";
 
 export function LoginForm({ desde }: { desde?: string }) {
   const router = useRouter();
@@ -36,7 +37,7 @@ export function LoginForm({ desde }: { desde?: string }) {
       </label>
       <label className="flex flex-col gap-1 text-sm">
         <span className="font-medium text-stone-700">Contraseña</span>
-        <input name="password" type="password" required autoComplete="current-password" className={input} />
+        <CampoPassword name="password" required autoComplete="current-password" className={input} />
       </label>
       {error && (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">

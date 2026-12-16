@@ -272,6 +272,7 @@ export function reporteFacturas(
         { titulo: "Precio c/u", valor: (f) => f.linea.precioUnitario, tipo: "precio", ancho: 12 },
         { titulo: "Subtotal", valor: (f) => (vigente(f.factura) ? f.linea.subtotal : null), tipo: "dinero", ancho: 14, total: true },
         { titulo: "Total factura", valor: (f) => (f.primera ? f.factura.total : null), tipo: "dinero", ancho: 14 },
+        { titulo: "Saldo por cobrar", valor: (f) => (f.primera && vigente(f.factura) ? f.factura.saldo : null), tipo: "dinero", ancho: 14 },
         { titulo: "Observaciones", valor: (f) => f.factura.observaciones, ancho: 28 },
         { titulo: "Motivo de anulación", valor: (f) => f.factura.motivoAnulacion, ancho: 28 },
         { titulo: "Registró", valor: (f) => f.factura.registradoPor.nombre, ancho: 18 },

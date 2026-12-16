@@ -21,6 +21,7 @@ import {
 import { reporteFacturas } from "@/lib/reportes";
 import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
+import { RegistrarCobroDialogo } from "./cobro-dialogo";
 import { ExportarBoton } from "./exportar-boton";
 import { FacturaVista } from "./factura-vista";
 import { ResumenFacturacionClientes } from "./resumen-facturacion";
@@ -60,6 +61,8 @@ function Contenido() {
   const usuario = useUsuario();
   const puedeRegistrar = usuario?.rol === "admin" || usuario?.rol === "vendedor" || usuario?.rol === "caja";
   const puedeAnular = usuario?.rol === "admin";
+  const puedeCobrar = usuario?.rol === "admin" || usuario?.rol === "secretaria" || usuario?.rol === "caja";
+  const [cobrando, setCobrando] = useState<Factura | null>(null);
 
   const [facturas, setFacturas] = useState<Factura[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -206,12 +209,33 @@ function Contenido() {
           factura={viendo}
           onCerrar={() => setViendo(null)}
           acciones={
-            puedeAnular && viendo.estado === "vigente" ? (
-              <button type="button" onClick={() => setAnulando(viendo)} className="text-xs text-red-600 hover:underline">
-                Anular
-              </button>
+            viendo.estado === "vigente" && (puedeAnular || (puedeCobrar && viendo.saldo > 0)) ? (
+              <>
+                {puedeCobrar && viendo.saldo > 0 && (
+                  <button type="button" onClick={() => setCobrando(viendo)} className="rounded-md bg-green-700 px-3 py-2 text-xs font-medium text-white hover:bg-green-800">
+                    Registrar cobro
+                  </button>
+                )}
+                {puedeAnular && (
+                  <button type="button" onClick={() => setAnulando(viendo)} className="text-xs text-red-600 hover:underline">
+                    Anular
+                  </button>
+                )}
+              </>
             ) : undefined
           }
+        />
+      )}
+      {cobrando && (
+        <RegistrarCobroDialogo
+          factura={{ ...cobrando, clienteNombre: cobrando.cliente.nombre }}
+          onCerrar={() => setCobrando(null)}
+          onGuardado={async (c) => {
+            setCobrando(null);
+            setError(null);
+            setExito(`Cobro de ${formatoQuetzales(c.monto)} registrado a la factura ${formatoFactura(c.factura)}.`);
+            await cargarFacturas();
+          }}
         />
       )}
       {anulando && (
@@ -432,8 +456,13 @@ function Contenido() {
                       <td className="px-4 py-3">
                         {anulada ? (
                           <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-600">Anulada</span>
+                        ) : f.saldo === 0 ? (
+                          <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Pagada</span>
                         ) : (
-                          <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Vigente</span>
+                          <div>
+                            <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-900">{f.pagado > 0 ? "Abonada" : "Por cobrar"}</span>
+                            <div className="mt-0.5 text-xs text-stone-500 tabular-nums">Saldo {formatoQuetzales(f.saldo)}</div>
+                          </div>
                         )}
                       </td>
                       {/* Los botones de la fila no abren la factura. */}

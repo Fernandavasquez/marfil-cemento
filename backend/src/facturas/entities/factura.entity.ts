@@ -72,4 +72,10 @@ export class Factura {
 
   @CreateDateColumn({ name: 'creado_en', type: 'timestamptz' })
   creadoEn: Date;
+
+  /** Suma de los cobros vigentes (no es columna: la agrega el servicio). */
+  pagado?: number;
+
+  /** total − pagado (no es columna: la agrega el servicio). */
+  saldo?: number;
 }

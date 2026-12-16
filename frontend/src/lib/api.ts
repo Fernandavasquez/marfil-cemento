@@ -444,6 +444,10 @@ export interface Factura {
   anuladaPor: Pick<Usuario, "id" | "nombre"> | null;
   registradoPor: Pick<Usuario, "id" | "nombre">;
   creadoEn: string;
+  /** Suma de los cobros vigentes. */
+  pagado: number;
+  /** Lo que falta pagar (0 si está anulada). */
+  saldo: number;
 }
 
 export interface NuevaFactura {
@@ -454,6 +458,77 @@ export interface NuevaFactura {
   lineas: { productoId: string; cantidad: number; precioUnitario: number }[];
   observaciones?: string;
 }
+
+export type FormaCobro = "efectivo" | "deposito" | "transferencia" | "cheque";
+export type EstadoCobro = "vigente" | "anulado";
+
+/** Pago o abono de un cliente a una factura. */
+export interface Cobro {
+  id: string;
+  factura: Pick<Factura, "id" | "serie" | "numero" | "fecha" | "total" | "estado"> & { cliente: Cliente };
+  /** AAAA-MM-DD */
+  fecha: string;
+  monto: number;
+  forma: FormaCobro;
+  banco: Banco | null;
+  referencia: string | null;
+  observaciones: string | null;
+  estado: EstadoCobro;
+  motivoAnulacion: string | null;
+  anuladoEn: string | null;
+  anuladoPor: Pick<Usuario, "id" | "nombre"> | null;
+  registradoPor: Pick<Usuario, "id" | "nombre">;
+  creadoEn: string;
+}
+
+export interface NuevoCobro {
+  facturaId: string;
+  fecha: string;
+  monto: number;
+  forma: FormaCobro;
+  bancoId?: string;
+  referencia?: string;
+  observaciones?: string;
+}
+
+/** Tramos de antigüedad, en días desde la fecha de la factura. */
+export type Tramo = "0-30" | "31-60" | "61-90" | "mas-90";
+
+export interface FacturaPorCobrar {
+  id: string;
+  serie: string;
+  numero: string;
+  fecha: string;
+  total: number;
+  pagado: number;
+  saldo: number;
+  dias: number;
+  tramo: Tramo;
+}
+
+export interface CuentaCliente {
+  cliente: { id: string; nombre: string; nit: string | null };
+  saldo: number;
+  tramos: Record<Tramo, number>;
+  facturas: FacturaPorCobrar[];
+}
+
+export interface CuentasPorCobrar {
+  corte: string;
+  saldo: number;
+  tramos: Record<Tramo, number>;
+  clientes: CuentaCliente[];
+}
+
+export const cobrosApi = {
+  listar: (filtro: FiltroFechas & { clienteId?: string; facturaId?: string; estado?: EstadoCobro } = {}) =>
+    request<Cobro[]>(`/cobros${consulta(filtro)}`),
+  crear: (data: NuevoCobro) => request<Cobro>("/cobros", { method: "POST", body: JSON.stringify(data) }),
+  anular: (id: string, motivo: string) =>
+    request<Cobro>(`/cobros/${id}/anular`, { method: "POST", body: JSON.stringify({ motivo }) }),
+  cuentas: (filtro: { corte?: string; clienteId?: string } = {}) =>
+    request<CuentasPorCobrar>(`/cobros/cuentas-por-cobrar${consulta(filtro)}`),
+};
 
 export const facturasApi = {
   listar: (filtro: FiltroFechas & { clienteId?: string; estado?: EstadoFactura } = {}) =>

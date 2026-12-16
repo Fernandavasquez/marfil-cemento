@@ -2094,6 +2094,224 @@
       ]
     },
     {
+      "name": "Cobros a clientes",
+      "item": [
+        {
+          "name": "Cuentas por cobrar",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const r = pm.response.json();",
+                  "pm.test('Trae saldo, tramos y clientes', () => { pm.expect(r.saldo).to.be.a('number'); pm.expect(r.tramos).to.have.all.keys('0-30', '31-60', '61-90', 'mas-90'); pm.expect(r.clientes).to.be.an('array'); });",
+                  "pm.test('El saldo es la suma de los clientes', () => pm.expect(Math.round(r.clientes.reduce((s, c) => s + c.saldo * 100, 0))).to.eql(Math.round(r.saldo * 100)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cobros/cuentas-por-cobrar"
+          }
+        },
+        {
+          "name": "Cuentas a una fecha de corte",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Usa el corte pedido', () => pm.expect(pm.response.json().corte).to.eql('2026-11-30'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cobros/cuentas-por-cobrar?corte=2026-11-30"
+          }
+        },
+        {
+          "name": "Corte mal escrito (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cobros/cuentas-por-cobrar?corte=30-11-2026"
+          }
+        },
+        {
+          "name": "Listar cobros",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Es una lista', () => pm.expect(pm.response.json()).to.be.an('array'));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cobros?desde=2026-01-01"
+          }
+        },
+        {
+          "name": "Las facturas traen pagado y saldo",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Cada factura trae pagado y saldo', () => pm.response.json().forEach((f) => { pm.expect(f.pagado).to.be.a('number'); pm.expect(f.saldo).to.be.a('number'); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/facturas?estado=vigente"
+          }
+        },
+        {
+          "name": "Cobro con monto 0 y forma desconocida (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cobros",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"facturaId\": \"00000000-0000-4000-8000-000000000000\",\n  \"fecha\": \"2026-12-01\",\n  \"monto\": 0,\n  \"forma\": \"tarjeta\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cobro con fecha futura (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cobros",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"facturaId\": \"00000000-0000-4000-8000-000000000000\",\n  \"fecha\": \"2099-01-01\",\n  \"monto\": 10,\n  \"forma\": \"efectivo\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cobro a factura inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cobros",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"facturaId\": \"00000000-0000-4000-8000-000000000000\",\n  \"fecha\": \"2026-12-01\",\n  \"monto\": 10,\n  \"forma\": \"efectivo\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Anular cobro inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cobros/00000000-0000-4000-8000-000000000000/anular",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"prueba\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Control mensual",
       "description": "Solo consultas y validaciones: no cambian datos.",
       "item": [

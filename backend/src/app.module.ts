@@ -13,6 +13,7 @@ import { ClientesModule } from './clientes/clientes.module.js';
 import { InventarioModule } from './inventario/inventario.module.js';
 import { SalidasModule } from './salidas/salidas.module.js';
 import { FacturasModule } from './facturas/facturas.module.js';
+import { CobrosModule } from './cobros/cobros.module.js';
 import { ControlMensualModule } from './control-mensual/control-mensual.module.js';
 import { NotasEntradaModule } from './notas-entrada/notas-entrada.module.js';
 import { ProductosModule } from './productos/productos.module.js';
@@ -60,6 +61,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     InventarioModule,
     SalidasModule,
     FacturasModule,
+    CobrosModule,
     ControlMensualModule,
   ],
   controllers: [AppController],

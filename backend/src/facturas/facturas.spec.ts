@@ -19,7 +19,10 @@ const productos = {
 
 const crear = ({ existente = null as object | null, cliente = { id: 'c1', nombre: 'Ferretería', activo: true } } = {}) => {
   const repo = {
-    findOne: vi.fn(async (opciones: { where: { id?: string } }) => (opciones.where.id ? { id: 'f1' } : existente)),
+    findOne: vi.fn(async (opciones: { where: { id?: string } }) =>
+      opciones.where.id ? { id: 'f1', serie: 'A', numero: '7', total: 500, estado: 'vigente' } : existente,
+    ),
+    manager: { query: vi.fn(async (..._args: unknown[]) => [] as object[]) },
     create: vi.fn((d: object) => d),
     save: vi.fn(async (d: object) => ({ ...d, id: 'f1' })),
     update: vi.fn(async (..._args: unknown[]) => ({ affected: 1 })),
@@ -86,6 +89,13 @@ describe('FacturasService.anular', () => {
     await service.anular('f1', '  Error en el NIT ', { id: 'adm' } as Usuario);
     expect(repo.update.mock.calls[0][0]).toEqual({ id: 'f1', estado: 'vigente' });
     expect(repo.update.mock.calls[0][1]).toMatchObject({ estado: 'anulada', motivoAnulacion: 'Error en el NIT', anuladaPor: { id: 'adm' } });
+  });
+
+  it('no deja anular una factura con cobros vigentes', async () => {
+    const { repo, service } = crear();
+    repo.manager.query.mockResolvedValueOnce([{ factura_id: 'f1', pagado: '200.50' }]);
+    await expect(service.anular('f1', 'error', { id: 'adm' } as Usuario)).rejects.toThrow(/A-7 tiene cobros por Q200.50: anúlalos primero/);
+    expect(repo.update).not.toHaveBeenCalled();
   });
 
   it('avisa si ya estaba anulada', async () => {

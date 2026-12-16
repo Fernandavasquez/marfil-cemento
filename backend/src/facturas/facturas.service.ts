@@ -9,7 +9,8 @@ import {
   type FindOptionsWhere,
 } from 'typeorm';
 import { ClientesService } from '../clientes/clientes.service.js';
-import { calcularSubtotal, calcularTotal } from '../common/dinero.js';
+import { saldoFactura } from '../cobros/calculo.js';
+import { calcularSubtotal, calcularTotal, quetzales } from '../common/dinero.js';
 import { validarFecha } from '../common/fechas.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
 import { ProductosService } from '../productos/productos.service.js';
@@ -106,10 +107,28 @@ export class FacturasService {
     if (filtro.desde && filtro.hasta) where.fecha = Between(filtro.desde, filtro.hasta);
     else if (filtro.desde) where.fecha = MoreThanOrEqual(filtro.desde);
     else if (filtro.hasta) where.fecha = LessThanOrEqual(filtro.hasta);
-    return this.facturasRepo.find({
-      where,
-      order: { fecha: 'DESC', creadoEn: 'DESC', lineas: { orden: 'ASC' } },
-    });
+    return this.facturasRepo
+      .find({
+        where,
+        order: { fecha: 'DESC', creadoEn: 'DESC', lineas: { orden: 'ASC' } },
+      })
+      .then((facturas) => this.conPagos(facturas));
+  }
+
+  /** Agrega a cada factura lo pagado (cobros vigentes) y su saldo. */
+  private async conPagos(facturas: Factura[]): Promise<Factura[]> {
+    if (!facturas.length) return facturas;
+    const filas = (await this.facturasRepo.manager.query(
+      `SELECT factura_id, SUM(monto) AS pagado FROM cobros
+       WHERE estado = 'vigente' AND factura_id = ANY($1::uuid[]) GROUP BY factura_id`,
+      [facturas.map((f) => f.id)],
+    )) as { factura_id: string; pagado: string }[];
+    const pagos = new Map(filas.map((f) => [f.factura_id, Number(f.pagado)]));
+    for (const f of facturas) {
+      f.pagado = pagos.get(f.id) ?? 0;
+      f.saldo = f.estado === EstadoFactura.VIGENTE ? saldoFactura(f.total, f.pagado) : 0;
+    }
+    return facturas;
   }
 
   /**
@@ -164,7 +183,8 @@ export class FacturasService {
   async findOne(id: string): Promise<Factura> {
     const factura = await this.facturasRepo.findOne({ where: { id }, order: { lineas: { orden: 'ASC' } } });
     if (!factura) throw new NotFoundException(`Factura ${id} no encontrada`);
-    return factura;
+    const [conPago] = await this.conPagos([factura]);
+    return conPago!;
   }
 
   /** Anula la factura: se conserva con su motivo, pero ya no cuenta como facturado. */
@@ -172,6 +192,11 @@ export class FacturasService {
     const factura = await this.findOne(id);
     const texto = motivo.trim();
     if (!texto) throw new BadRequestException('Escribe el motivo de la anulación');
+    if (factura.estado === EstadoFactura.VIGENTE && (factura.pagado ?? 0) > 0) {
+      throw new ConflictException(
+        `La factura ${textoFactura(factura)} tiene cobros por ${quetzales(factura.pagado!)}: anúlalos primero en Cobros a clientes`,
+      );
+    }
     // Condicional: si dos personas anulan a la vez, solo una gana.
     const resultado = await this.facturasRepo.update(
       { id, estado: EstadoFactura.VIGENTE },

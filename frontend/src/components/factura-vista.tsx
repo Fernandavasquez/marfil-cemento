@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { Factura } from "@/lib/api";
+import { cobrosApi, type Cobro, type Factura } from "@/lib/api";
+import { textoForma } from "@/lib/cobros";
 import { EMPRESA } from "@/lib/empresa";
 import { descargarFacturaExcel, descargarFacturaPdf } from "@/lib/factura-pdf";
 import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoPrecio, formatoQuetzales } from "@/lib/formato";
@@ -23,6 +24,19 @@ export function FacturaVista({
   const [generando, setGenerando] = useState<"pdf" | "excel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const anulada = f.estado === "anulada";
+  const [cobros, setCobros] = useState<Cobro[] | null>(null);
+
+  useEffect(() => {
+    if (!f.pagado) return;
+    let activo = true;
+    cobrosApi
+      .listar({ facturaId: f.id, estado: "vigente" })
+      .then((c) => activo && setCobros(c))
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [f.id, f.pagado]);
 
   useEffect(() => {
     const d = ref.current;
@@ -163,6 +177,37 @@ export function FacturaVista({
         )}
         <p className="mt-8 text-xs text-stone-400">Registrada por {f.registradoPor.nombre}</p>
       </article>
+
+      {!anulada && (
+        <section aria-label="Pagos de la factura" className="no-imprimir m-4 mt-0 rounded-lg bg-white p-5 text-sm shadow-sm">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="font-semibold">Pagos</h3>
+            {f.saldo === 0 ? (
+              <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Pagada</span>
+            ) : (
+              <span className="tabular-nums">
+                Pagado {formatoQuetzales(f.pagado)} · <span className="font-semibold text-red-700">Saldo {formatoQuetzales(f.saldo)}</span>
+              </span>
+            )}
+          </div>
+          {f.pagado === 0 ? (
+            <p className="mt-1 text-stone-500">Todavía no tiene pagos.</p>
+          ) : (
+            <ul className="mt-2 divide-y divide-stone-100">
+              {(cobros ?? []).map((c) => (
+                <li key={c.id} className="flex justify-between gap-3 py-1.5">
+                  <span>
+                    {formatoDia(c.fecha)} · {textoForma(c.forma)}
+                    {c.banco ? ` · ${c.banco.nombre}` : ""}
+                    {c.referencia ? <span className="text-stone-500"> · N.º {c.referencia}</span> : null}
+                  </span>
+                  <span className="font-medium tabular-nums">{formatoQuetzales(c.monto)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
     </dialog>
   );
 }

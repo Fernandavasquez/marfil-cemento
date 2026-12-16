@@ -103,7 +103,7 @@ Los montos están en quetzales (GTQ).
 | GET    | `/api/salidas`        | Listar salidas de bodega; filtros `desde`, `hasta` (AAAA-MM-DD) y `clienteId` (todos los roles) |
 | POST   | `/api/salidas`        | Registrar salida: fecha, cliente y materia prima con cantidad; resta la existencia y no deja quedar en negativo (admin, bodeguero) |
 | DELETE | `/api/salidas/:id`    | Anular una salida registrada por error; devuelve la existencia (admin) |
-| GET    | `/api/inventario/movimientos` | Kárdex: compras (pedidos liberados), salidas y ajustes con la existencia resultante; filtros `productoId`, `tipo`, `notaId` (el kárdex de un pedido), `desde`, `hasta` (todos los roles) |
+| GET    | `/api/inventario/movimientos` | Kárdex: compras (pedidos liberados), salidas y ajustes con la existencia resultante; filtros `productoId`, `tipo`, `notaId` (el kárdex de un pedido), `salidaId` (el de una salida), `desde`, `hasta` (todos los roles) |
 | POST   | `/api/inventario/ajustes`     | Conteo físico: la existencia pasa a la contada y se anota la diferencia (inventario inicial o corrección) (admin) |
 | GET    | `/api/facturas`       | Listar facturas a clientes; filtros `desde`, `hasta`, `clienteId` y `estado` (vigente/anulada) (admin, secretaria, vendedor, caja) |
 | POST   | `/api/facturas`       | Registrar factura: serie (opcional) y número sin repetir, fecha, cliente y materia prima con cantidad y precio; el total lo calcula el backend (admin, vendedor, caja) |

@@ -112,6 +112,7 @@ export class InventarioService {
     if (filtro.productoId) where.producto = { id: filtro.productoId };
     if (filtro.tipo) where.tipo = filtro.tipo;
     if (filtro.notaId) where.nota = { id: filtro.notaId };
+    if (filtro.salidaId) where.salida = { id: filtro.salidaId };
     if (filtro.desde && filtro.hasta) where.fecha = Between(filtro.desde, filtro.hasta);
     else if (filtro.desde) where.fecha = MoreThanOrEqual(filtro.desde);
     else if (filtro.hasta) where.fecha = LessThanOrEqual(filtro.hasta);

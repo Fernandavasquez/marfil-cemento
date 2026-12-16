@@ -6,6 +6,11 @@ export class FiltroMovimientosDto {
   @IsUUID('4')
   productoId?: string;
 
+  /** Solo los movimientos de una salida de bodega (su kárdex). */
+  @IsOptional()
+  @IsUUID('4')
+  salidaId?: string;
+
   /** Solo los movimientos de una nota de entrada (su kárdex). */
   @IsOptional()
   @IsUUID('4')

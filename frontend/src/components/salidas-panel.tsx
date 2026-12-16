@@ -16,6 +16,7 @@ import { reporteSalidas } from "@/lib/reportes";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ComboBuscar } from "./combo-buscar";
 import { ExportarBoton } from "./exportar-boton";
+import { SalidaVista } from "./salida-vista";
 import { useUsuario } from "./sesion";
 
 /** Igual que el límite del backend. */
@@ -53,6 +54,8 @@ function SalidasPanelContenido() {
   const puedeRegistrar = usuario?.rol === "admin" || usuario?.rol === "bodeguero";
   const puedeAnular = usuario?.rol === "admin";
   const [confirmar, dialogo] = useConfirmar();
+  // La ficha se busca en la lista actual: si se anula, se cierra sola.
+  const [viendoId, setViendoId] = useState<string | null>(null);
 
   const [salidas, setSalidas] = useState<Salida[]>([]);
   const [clientes, setClientes] = useState<Cliente[]>([]);
@@ -379,6 +382,22 @@ function SalidasPanelContenido() {
           <ExportarBoton cantidad={salidas.length} reporte={() => reporteSalidas(salidas, filtrosTexto)} />
         </div>
 
+        {(() => {
+          const viendo = salidas.find((x) => x.id === viendoId);
+          return viendo ? (
+            <SalidaVista
+              salida={viendo}
+              onCerrar={() => setViendoId(null)}
+              acciones={
+                puedeAnular ? (
+                  <button type="button" onClick={() => anular(viendo)} className="text-xs text-red-600 hover:underline">
+                    Anular
+                  </button>
+                ) : undefined
+              }
+            />
+          ) : null;
+        })()}
         <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
@@ -387,7 +406,7 @@ function SalidasPanelContenido() {
                 <th className="px-4 py-3">Cliente</th>
                 <th className="px-4 py-3">Materia prima</th>
                 <th className="px-4 py-3">Registró</th>
-                {puedeAnular && <th className="px-4 py-3" />}
+                <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
@@ -400,36 +419,51 @@ function SalidasPanelContenido() {
                   <td colSpan={5} className="px-4 py-6 text-center text-stone-500">No hay salidas en estas fechas.</td>
                 </tr>
               ) : (
-                salidas.map((s) => (
-                  <tr key={s.id} className="border-b border-stone-100 align-top last:border-0">
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="font-mono font-medium">{formatoSalida(s.numero)}</div>
-                      <div className="text-xs text-stone-500">{formatoDia(s.fecha)}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{s.cliente.nombre}</div>
-                      <div className="text-xs text-stone-500">NIT {formatoNit(s.cliente.nit)}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <ul className="flex flex-col gap-0.5">
-                        {s.lineas.map((l) => (
-                          <li key={l.id}>
-                            <span className="font-medium tabular-nums">{formatoCantidad(l.cantidad)}</span> · {l.producto.nombre}
-                          </li>
-                        ))}
-                      </ul>
-                      {s.observaciones && <div className="mt-1 text-xs text-stone-500">{s.observaciones}</div>}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-stone-600">{s.registradoPor.nombre}</td>
-                    {puedeAnular && (
-                      <td className="px-4 py-3 text-right">
-                        <button onClick={() => anular(s)} className="text-xs text-red-600 hover:underline">
-                          Anular
-                        </button>
+                salidas.map((s) => {
+                  const [primera, ...resto] = s.lineas;
+                  return (
+                    <tr
+                      key={s.id}
+                      onClick={() => setViendoId(s.id)}
+                      title="Ver la ficha de la salida"
+                      className="cursor-pointer border-b border-stone-100 last:border-0 hover:bg-amber-50/60"
+                    >
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <div className="font-mono font-medium">{formatoSalida(s.numero)}</div>
+                        <div className="text-xs text-stone-500">{formatoDia(s.fecha)}</div>
                       </td>
-                    )}
-                  </tr>
-                ))
+                      <td className="px-4 py-3">
+                        <div className="font-medium">{s.cliente.nombre}</div>
+                        <div className="text-xs text-stone-500">NIT {formatoNit(s.cliente.nit)}</div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="font-medium">
+                          {primera ? (resto.length ? `${primera.producto.nombre} y ${resto.length} más` : primera.producto.nombre) : "—"}
+                        </div>
+                        <div className="text-xs text-stone-500">{formatoCantidad(s.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades</div>
+                      </td>
+                      <td className="px-4 py-3 text-xs text-stone-600">{s.registradoPor.nombre}</td>
+                      {/* Los botones de la fila no abren la ficha. */}
+                      <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-3">
+                          {puedeAnular && (
+                            <button type="button" onClick={() => anular(s)} className="text-xs text-red-600 hover:underline">
+                              Anular
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => setViendoId(s.id)}
+                            aria-label={`Ver la salida ${formatoSalida(s.numero)}`}
+                            className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                          >
+                            Ver
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>

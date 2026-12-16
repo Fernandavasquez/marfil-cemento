@@ -100,25 +100,32 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/clientes`       | Agregar cliente: nombre, NIT (solo números con K opcional, o C/F; no se repite salvo C/F), teléfono y dirección opcionales (admin, secretaria, vendedor, caja) |
 | PATCH  | `/api/clientes/:id`   | Editar o activar/desactivar cliente (admin, secretaria, vendedor, caja) |
 | DELETE | `/api/clientes/:id`   | Eliminar cliente sin salidas ni facturas (admin) |
-| GET    | `/api/salidas`        | Listar salidas de bodega; filtros `desde`, `hasta` (AAAA-MM-DD) y `clienteId` (todos los roles) |
+| GET    | `/api/salidas`        | Listar salidas de bodega, cada una con la factura vigente que la cobra (o `null`); filtros `desde`, `hasta` (AAAA-MM-DD), `clienteId` y `facturada` (`si`/`no`) (todos los roles) |
 | POST   | `/api/salidas`        | Registrar salida: fecha, cliente y materia prima con cantidad; resta la existencia y no deja quedar en negativo (admin, bodeguero) |
-| DELETE | `/api/salidas/:id`    | Anular una salida registrada por error; devuelve la existencia (admin) |
+| DELETE | `/api/salidas/:id`    | Anular una salida registrada por error; devuelve la existencia; no se puede si ya está en una factura vigente (admin) |
 | GET    | `/api/inventario/movimientos` | Kárdex: compras (pedidos liberados), salidas y ajustes con la existencia resultante; filtros `productoId`, `tipo`, `notaId` (el kárdex de un pedido), `salidaId` (el de una salida), `desde`, `hasta` (todos los roles) |
 | POST   | `/api/inventario/ajustes`     | Conteo físico: la existencia pasa a la contada y se anota la diferencia (inventario inicial o corrección) (admin) |
 | GET    | `/api/facturas`       | Listar facturas a clientes; filtros `desde`, `hasta`, `clienteId` y `estado` (vigente/anulada) (admin, secretaria, vendedor, caja) |
-| POST   | `/api/facturas`       | Registrar factura: serie (opcional) y número sin repetir, fecha, cliente y materia prima con cantidad y precio; el total lo calcula el backend (admin, vendedor, caja) |
+| POST   | `/api/facturas`       | Registrar factura: serie (opcional) y número sin repetir, fecha, cliente y materia prima con cantidad y precio; el total lo calcula el backend; `salidaIds` (opcional) liga las salidas que cobra: del mismo cliente y sin otra factura vigente (admin, vendedor, caja) |
+| GET    | `/api/facturas/estadisticas` | Para las gráficas del inicio: facturado y cobrado por mes (últimos 12 meses) y las 8 materias primas y clientes con más facturado (admin, secretaria, vendedor, caja) |
 | GET    | `/api/facturas/resumen-clientes` | Por cliente y materia prima: despachado (salidas) contra facturado (facturas vigentes) y lo que falta por facturar, en cantidad y en Q a precio de venta actual; filtros `desde`, `hasta`, `clienteId` (admin, secretaria, vendedor, caja) |
 | POST   | `/api/facturas/:id/anular` | Anular con motivo: se conserva pero ya no cuenta como facturado ; no se puede si tiene cobros vigentes (admin) |
 | GET    | `/api/cobros`         | Listar cobros (pagos y abonos); filtros `desde`, `hasta`, `clienteId`, `facturaId` y `estado` (vigente/anulado) (admin, secretaria, vendedor, caja) |
 | POST   | `/api/cobros`         | Registrar cobro a una factura: fecha, monto (hasta el saldo), forma (efectivo, deposito, transferencia, cheque), banco (depósito y transferencia), referencia y observaciones (admin, secretaria, caja) |
 | GET    | `/api/cobros/cuentas-por-cobrar` | Saldos por cliente y factura a una fecha de `corte` (por omisión hoy), con antigüedad 0-30, 31-60, 61-90 y más de 90 días (admin, secretaria, vendedor, caja) |
+| GET    | `/api/cobros/estado-cuenta` | Estado de cuenta de un cliente (`clienteId`, `desde`, `hasta`): saldo anterior, facturas (cargos) y cobros (abonos) con saldo corrido, facturas pendientes con antigüedad y lo despachado sin facturar (admin, secretaria, vendedor, caja) |
 | POST   | `/api/cobros/:id/anular` | Anular un cobro con motivo: el saldo de la factura vuelve a subir (admin) |
+| GET    | `/api/cierres`        | Los últimos 12 meses con su cierre y cuántas salidas, facturas, cobros y ajustes tuvieron (admin) |
+| POST   | `/api/cierres`        | Cerrar un mes que ya terminó (`mes` AAAA-MM, `nota` opcional): ya no se registran ni anulan salidas, facturas, cobros, ajustes ni restantes iniciales con fecha en él (admin) |
+| DELETE | `/api/cierres/:mes`   | Reabrir un mes cerrado (admin) |
+| GET    | `/api/bitacora`       | Bitácora de cambios: quién registró, editó, liberó, anuló o borró qué y cuándo; filtros `desde`, `hasta`, `usuarioId`, `modulo` y `buscar` (hasta 1,000, lo más reciente primero) (admin) |
 | GET    | `/api/control-mensual?mes=AAAA-MM` | Control mensual por categoría: inventario inicial, compras, total, ventas reales, inventario final, facturado, por sacar, restante del mes anterior y pendiente de facturación; y la valorización: inventario final y pendiente de facturación por su costo promedio (provisional: compras del mes, si no las anteriores, si no el precio de compra), con totales en Q (todos) |
 | GET    | `/api/control-mensual/pendientes-iniciales` | Restantes iniciales de facturación fijados (todos) |
 | PUT    | `/api/control-mensual/pendientes-iniciales` | Fijar o quitar el restante inicial de facturación desde un mes; luego se arrastra solo (admin) |
 | GET    | `/api/productos`      | Listar materia prima |
 | GET    | `/api/productos/:id`  | Obtener materia prima |
 | POST   | `/api/productos`      | Crear materia prima; el código (MP-0001…) es automático y el stock empieza en 0 (admin, secretaria) |
+| PATCH  | `/api/productos/minimos` | Guardar varios stocks mínimos a la vez: `{ minimos: [{ productoId, stockMinimo }] }` (admin, secretaria) |
 | PATCH  | `/api/productos/:id`  | Editar o activar/desactivar materia prima (admin, secretaria) |
 | DELETE | `/api/productos/:id`  | Eliminar materia prima sin notas (admin) |
 

@@ -212,11 +212,50 @@ export const productosApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  guardarMinimos: (minimos: { productoId: string; stockMinimo: number }[]) =>
+    request<Producto[]>("/productos/minimos", { method: "PATCH", body: JSON.stringify({ minimos }) }),
   actualizar: (id: string, data: Partial<DatosProducto> & { activo?: boolean }) =>
     request<Producto>(`/productos/${id}`, {
       method: "PATCH",
       body: JSON.stringify(data),
     }),
+};
+
+/** Un cambio hecho en el sistema. */
+export interface RegistroBitacora {
+  id: string;
+  fecha: string;
+  usuarioId: string | null;
+  usuarioNombre: string;
+  rol: string;
+  modulo: string;
+  accion: string;
+  referencia: string;
+  detalle: string;
+  entidadId: string | null;
+  metodo: string;
+  ruta: string;
+}
+
+export interface EstadoMes {
+  mes: string;
+  terminado: boolean;
+  cierre: { mes: string; cerradoEn: string; cerradoPor: Pick<Usuario, "id" | "nombre">; nota: string | null } | null;
+  salidas: number;
+  facturas: number;
+  cobros: number;
+  ajustes: number;
+}
+
+export const cierresApi = {
+  estado: () => request<EstadoMes[]>("/cierres"),
+  cerrar: (mes: string, nota?: string) => request<unknown>("/cierres", { method: "POST", body: JSON.stringify({ mes, nota }) }),
+  reabrir: (mes: string) => request<unknown>(`/cierres/${mes}`, { method: "DELETE" }),
+};
+
+export const bitacoraApi = {
+  listar: (filtro: FiltroFechas & { usuarioId?: string; modulo?: string; buscar?: string } = {}) =>
+    request<RegistroBitacora[]>(`/bitacora${consulta(filtro)}`),
 };
 
 export const usuariosApi = {
@@ -353,6 +392,8 @@ export interface Salida {
   observaciones: string | null;
   registradoPor: Pick<Usuario, "id" | "nombre">;
   creadoEn: string;
+  /** Factura vigente que la cobra; null si falta facturarla. */
+  factura?: { id: string; serie: string; numero: string } | null;
 }
 
 export interface NuevaSalida {
@@ -375,7 +416,8 @@ const consulta = (filtro: object) => {
 };
 
 export const salidasApi = {
-  listar: (filtro: FiltroFechas & { clienteId?: string } = {}) => request<Salida[]>(`/salidas${consulta(filtro)}`),
+  listar: (filtro: FiltroFechas & { clienteId?: string; facturada?: "si" | "no" } = {}) =>
+    request<Salida[]>(`/salidas${consulta(filtro)}`),
   crear: (data: NuevaSalida) =>
     request<Salida>("/salidas", {
       method: "POST",
@@ -448,6 +490,8 @@ export interface Factura {
   pagado: number;
   /** Lo que falta pagar (0 si está anulada). */
   saldo: number;
+  /** Salidas de bodega que cobra. */
+  salidas?: { id: string; numero: number; fecha: string }[];
 }
 
 export interface NuevaFactura {
@@ -457,6 +501,8 @@ export interface NuevaFactura {
   clienteId: string;
   lineas: { productoId: string; cantidad: number; precioUnitario: number }[];
   observaciones?: string;
+  /** Salidas de bodega que cobra (del mismo cliente y aún sin factura). */
+  salidaIds?: string[];
 }
 
 export type FormaCobro = "efectivo" | "deposito" | "transferencia" | "cheque";
@@ -520,17 +566,67 @@ export interface CuentasPorCobrar {
   clientes: CuentaCliente[];
 }
 
+export interface MovimientoCuenta {
+  fecha: string;
+  tipo: "factura" | "cobro";
+  documento: string;
+  detalle: string;
+  cargo: number;
+  abono: number;
+  saldo: number;
+}
+
+/** Estado de cuenta de un cliente en un periodo. */
+export interface EstadoCuenta {
+  cliente: { id: string; nombre: string; nit: string; direccion: string | null; telefono: string | null };
+  desde: string;
+  hasta: string;
+  saldoAnterior: number;
+  movimientos: MovimientoCuenta[];
+  cargos: number;
+  abonos: number;
+  saldoFinal: number;
+  pendientes: CuentaCliente | null;
+  despacho: ClienteResumen | null;
+}
+
 export const cobrosApi = {
   listar: (filtro: FiltroFechas & { clienteId?: string; facturaId?: string; estado?: EstadoCobro } = {}) =>
     request<Cobro[]>(`/cobros${consulta(filtro)}`),
   crear: (data: NuevoCobro) => request<Cobro>("/cobros", { method: "POST", body: JSON.stringify(data) }),
   anular: (id: string, motivo: string) =>
     request<Cobro>(`/cobros/${id}/anular`, { method: "POST", body: JSON.stringify({ motivo }) }),
+  estadoCuenta: (filtro: { clienteId: string; desde: string; hasta: string }) =>
+    request<EstadoCuenta>(`/cobros/estado-cuenta${consulta(filtro)}`),
   cuentas: (filtro: { corte?: string; clienteId?: string } = {}) =>
     request<CuentasPorCobrar>(`/cobros/cuentas-por-cobrar${consulta(filtro)}`),
 };
 
+export interface VentaMes {
+  mes: string;
+  facturado: number;
+  cobrado: number;
+  facturas: number;
+}
+
+export interface TopVenta {
+  id: string;
+  nombre: string;
+  monto: number;
+  cantidad: number;
+}
+
+/** Ventas de los últimos 12 meses y lo más vendido, para el inicio. */
+export interface Estadisticas {
+  desde: string;
+  hasta: string;
+  meses: VentaMes[];
+  materiaPrima: TopVenta[];
+  clientes: TopVenta[];
+}
+
 export const facturasApi = {
+  estadisticas: () => request<Estadisticas>("/facturas/estadisticas"),
   listar: (filtro: FiltroFechas & { clienteId?: string; estado?: EstadoFactura } = {}) =>
     request<Factura[]>(`/facturas${consulta(filtro)}`),
   crear: (data: NuevaFactura) =>

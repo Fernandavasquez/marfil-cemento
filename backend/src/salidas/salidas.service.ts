@@ -1,8 +1,10 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, LessThanOrEqual, MoreThanOrEqual, Repository, type FindOptionsWhere } from 'typeorm';
 import { ClientesService } from '../clientes/clientes.service.js';
 import { validarFecha } from '../common/fechas.js';
+import { exigirMesAbierto } from '../common/cierres.js';
+import { facturasDeSalidas, textoSalida } from '../common/salidas-facturadas.js';
 import { TipoMovimiento } from '../inventario/entities/movimiento-inventario.entity.js';
 import { InventarioService } from '../inventario/inventario.service.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
@@ -42,6 +44,7 @@ export class SalidasService {
     }
 
     const id = await this.salidasRepo.manager.transaction(async (manager) => {
+      await exigirMesAbierto(manager, dto.fecha, 'registrar salidas en él');
       const salida = await manager.save(
         manager.create(Salida, {
           fecha: dto.fecha,
@@ -70,23 +73,36 @@ export class SalidasService {
     return this.findOne(id);
   }
 
-  /** Salidas más recientes primero. */
-  findAll(filtro: FiltroSalidasDto = {}): Promise<Salida[]> {
+  /** Salidas más recientes primero, cada una con su factura vigente (o null). */
+  async findAll(filtro: FiltroSalidasDto = {}): Promise<Salida[]> {
     const where: FindOptionsWhere<Salida> = {};
     if (filtro.clienteId) where.cliente = { id: filtro.clienteId };
     if (filtro.desde && filtro.hasta) where.fecha = Between(filtro.desde, filtro.hasta);
     else if (filtro.desde) where.fecha = MoreThanOrEqual(filtro.desde);
     else if (filtro.hasta) where.fecha = LessThanOrEqual(filtro.hasta);
-    return this.salidasRepo.find({
-      where,
-      order: { fecha: 'DESC', numero: 'DESC', lineas: { orden: 'ASC' } },
-    });
+    const salidas = await this.conFactura(
+      await this.salidasRepo.find({
+        where,
+        order: { fecha: 'DESC', numero: 'DESC', lineas: { orden: 'ASC' } },
+      }),
+    );
+    if (filtro.facturada === 'si') return salidas.filter((s) => s.factura);
+    if (filtro.facturada === 'no') return salidas.filter((s) => !s.factura);
+    return salidas;
+  }
+
+  /** Agrega a cada salida la factura vigente que la cobra. */
+  private async conFactura(salidas: Salida[]): Promise<Salida[]> {
+    const facturas = await facturasDeSalidas(this.salidasRepo.manager, salidas.map((s) => s.id));
+    for (const s of salidas) s.factura = facturas.get(s.id) ?? null;
+    return salidas;
   }
 
   async findOne(id: string): Promise<Salida> {
     const salida = await this.salidasRepo.findOne({ where: { id }, order: { lineas: { orden: 'ASC' } } });
     if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
-    return salida;
+    const [conFactura] = await this.conFactura([salida]);
+    return conFactura!;
   }
 
   /** Anula una salida registrada por error: la borra junto con sus movimientos y devuelve la existencia. */
@@ -98,6 +114,12 @@ export class SalidasService {
         loadEagerRelations: false,
       });
       if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
+      await exigirMesAbierto(manager, salida.fecha, 'anular sus salidas');
+      const factura = (await facturasDeSalidas(manager, [id])).get(id);
+      if (factura) {
+        const texto = factura.serie ? `${factura.serie}-${factura.numero}` : factura.numero;
+        throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya está en la factura ${texto}: anula primero la factura`);
+      }
       const lineas = await manager.find(SalidaLinea, { where: { salida: { id } } });
       await manager.delete(Salida, { id });
       for (const linea of [...lineas].sort((a, b) => a.producto.id.localeCompare(b.producto.id))) {

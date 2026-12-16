@@ -1,4 +1,4 @@
-import { IsOptional, IsUUID, Matches } from 'class-validator';
+import { IsIn, IsOptional, IsUUID, Matches } from 'class-validator';
 
 export class FiltroSalidasDto {
   @IsOptional()
@@ -12,4 +12,9 @@ export class FiltroSalidasDto {
   @IsOptional()
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'hasta debe ser AAAA-MM-DD' })
   hasta?: string;
+
+  /** si: solo las que ya están en una factura vigente; no: solo las que faltan facturar. */
+  @IsOptional()
+  @IsIn(['si', 'no'], { message: 'facturada debe ser si o no' })
+  facturada?: 'si' | 'no';
 }

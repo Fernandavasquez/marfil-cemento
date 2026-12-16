@@ -18,6 +18,7 @@ import {
 } from 'class-validator';
 
 export const MAX_LINEAS_FACTURA = 30;
+export const MAX_SALIDAS_FACTURA = 50;
 
 export class LineaFacturaDto {
   @IsUUID('4', { message: 'Selecciona la materia prima' })
@@ -63,4 +64,11 @@ export class CreateFacturaDto {
   @IsString()
   @MaxLength(300)
   observaciones?: string;
+
+  /** Salidas de bodega que cobra esta factura (del mismo cliente y aún sin factura). */
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(MAX_SALIDAS_FACTURA, { message: `Máximo ${MAX_SALIDAS_FACTURA} salidas por factura` })
+  @IsUUID('4', { each: true, message: 'Salida no válida' })
+  salidaIds?: string[];
 }

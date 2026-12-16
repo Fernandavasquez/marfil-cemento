@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -65,6 +66,19 @@ export class ProductosService implements OnApplicationBootstrap {
     this.productosRepo.merge(producto, datos);
     if (categoriaId) producto.categoria = await this.categorias.findActiva(categoriaId);
     return this.guardar(producto);
+  }
+
+  /** Cambia varios stocks mínimos en una sola transacción; devuelve la materia prima actualizada. */
+  async guardarMinimos(minimos: { productoId: string; stockMinimo: number }[]): Promise<Producto[]> {
+    const ids = new Set(minimos.map((m) => m.productoId));
+    if (ids.size !== minimos.length) throw new BadRequestException('Hay materia prima repetida en la lista');
+    await this.productosRepo.manager.transaction(async (manager) => {
+      for (const m of minimos) {
+        const r = await manager.update(Producto, { id: m.productoId }, { stockMinimo: m.stockMinimo });
+        if (!r.affected) throw new NotFoundException(`Materia prima ${m.productoId} no encontrada`);
+      }
+    });
+    return this.findAll();
   }
 
   async remove(id: string): Promise<void> {

@@ -16,6 +16,7 @@ import { CampoDinero } from "./campo-dinero";
 import { AjustarExistenciaDialogo } from "./ajustar-existencia-dialogo";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
+import { MinimosDialogo } from "./minimos-dialogo";
 import { reporteMateriaPrima } from "@/lib/reportes";
 import { useUsuario } from "./sesion";
 
@@ -85,6 +86,7 @@ export function MateriaPrimaPanel() {
   const [verInactivas, setVerInactivas] = useState(false);
   const [ajustando, setAjustando] = useState<Producto | null>(null);
   const puedeAjustar = usuario?.rol === "admin";
+  const [viendoMinimos, setViendoMinimos] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -218,6 +220,19 @@ export function MateriaPrimaPanel() {
   return (
     <div className="flex flex-col gap-8">
       {dialogo}
+      {viendoMinimos && (
+        <MinimosDialogo
+          productos={productos}
+          puedeEditar={puedeGestionar}
+          onCerrar={() => setViendoMinimos(false)}
+          onGuardado={(mensaje) => {
+            setViendoMinimos(false);
+            setError(null);
+            setExito(mensaje);
+            void cargar();
+          }}
+        />
+      )}
       {ajustando && (
         <AjustarExistenciaDialogo
           producto={ajustando}
@@ -360,6 +375,13 @@ export function MateriaPrimaPanel() {
           <p className="ml-auto pb-2 text-sm text-stone-600">
             {visibles.length} de {productos.length}
           </p>
+          <button
+            type="button"
+            onClick={() => setViendoMinimos(true)}
+            className="rounded-md border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-100"
+          >
+            Mínimos y por pedir
+          </button>
           <ExportarBoton
             cantidad={visibles.length}
             reporte={() =>

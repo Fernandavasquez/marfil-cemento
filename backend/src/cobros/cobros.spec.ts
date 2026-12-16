@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
-import { armarCuentas, diasEntre, errorMonto, saldoFactura, tramoDe, type FilaCuenta } from './calculo.js';
+import { armarCuentas, armarEstadoCuenta, diasEntre, errorMonto, saldoFactura, tramoDe, type FilaCuenta } from './calculo.js';
 import { CobroPolicy } from './cobro.policy.js';
 import { CreateCobroDto } from './dto/create-cobro.dto.js';
 
@@ -96,5 +96,21 @@ describe('CobroPolicy', () => {
     expect(policy.anular(con(RolUsuario.ADMIN))).toBe(true);
     expect(policy.ver(con(RolUsuario.BODEGUERO))).toBe(false);
     expect(policy.ver(con(RolUsuario.VENDEDOR))).toBe(true);
+  });
+});
+
+describe('armarEstadoCuenta', () => {
+  it('parte del saldo anterior y lleva el saldo corrido; el mismo día va primero la factura', () => {
+    const r = armarEstadoCuenta(1000, [
+      { fecha: '2026-12-05', tipo: 'cobro', documento: '7', detalle: 'Pago', cargo: 0, abono: 300.25 },
+      { fecha: '2026-12-05', tipo: 'factura', documento: '8', detalle: 'Factura', cargo: 500.1, abono: 0 },
+      { fecha: '2026-12-01', tipo: 'cobro', documento: '6', detalle: 'Pago', cargo: 0, abono: 1000 },
+    ]);
+    expect(r.movimientos.map((m) => [m.fecha, m.tipo, m.saldo])).toEqual([
+      ['2026-12-01', 'cobro', 0],
+      ['2026-12-05', 'factura', 500.1],
+      ['2026-12-05', 'cobro', 199.85],
+    ]);
+    expect([r.cargos, r.abonos, r.saldoFinal]).toEqual([500.1, 1300.25, 199.85]);
   });
 });

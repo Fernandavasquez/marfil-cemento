@@ -78,4 +78,7 @@ export class Factura {
 
   /** total − pagado (no es columna: la agrega el servicio). */
   saldo?: number;
+
+  /** Salidas de bodega que cobra (no es columna: la agrega el servicio). */
+  salidas?: { id: string; numero: number; fecha: string }[];
 }

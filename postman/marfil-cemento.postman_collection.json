@@ -985,6 +985,90 @@
             "method": "DELETE",
             "url": "{{baseUrl}}/productos/{{productoId}}"
           }
+        },
+        {
+          "name": "Mínimos sin cambios (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/productos/minimos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minimos\": []\n}"
+            }
+          }
+        },
+        {
+          "name": "Mínimo negativo o con decimales (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/productos/minimos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minimos\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"stockMinimo\": -1\n    },\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"stockMinimo\": 2.5\n    }\n  ]\n}"
+            }
+          }
+        },
+        {
+          "name": "Mínimo de materia prima inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/productos/minimos",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minimos\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"stockMinimo\": 10\n    }\n  ]\n}"
+            }
+          }
         }
       ]
     },
@@ -1696,6 +1780,45 @@
           }
         },
         {
+          "name": "Salidas sin factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Ninguna tiene factura', () => pm.response.json().forEach((s) => pm.expect(s.factura).to.equal(null)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/salidas?facturada=no"
+          }
+        },
+        {
+          "name": "Filtro facturada no válido (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/salidas?facturada=tal-vez"
+          }
+        },
+        {
           "name": "Salida sin líneas ni cliente (400)",
           "event": [
             {
@@ -1923,6 +2046,31 @@
           }
         },
         {
+          "name": "Estadísticas de ventas (inicio)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Trae 12 meses y los más vendidos', () => {",
+                  "  const d = pm.response.json();",
+                  "  pm.expect(d.meses).to.have.lengthOf(12);",
+                  "  pm.expect(d.materiaPrima).to.be.an('array');",
+                  "  pm.expect(d.clientes).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/facturas/estadisticas"
+          }
+        },
+        {
           "name": "Factura sin número ni líneas (400)",
           "event": [
             {
@@ -2088,6 +2236,34 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"motivo\": \"prueba\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Factura con salida no válida (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/facturas",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"numero\": \"1\",\n  \"fecha\": \"2026-12-01\",\n  \"clienteId\": \"00000000-0000-4000-8000-000000000000\",\n  \"lineas\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"cantidad\": 1,\n      \"precioUnitario\": 1\n    }\n  ],\n  \"salidaIds\": [\n    \"no-es-uuid\"\n  ]\n}"
             }
           }
         }
@@ -2308,6 +2484,63 @@
               "raw": "{\n  \"motivo\": \"prueba\"\n}"
             }
           }
+        },
+        {
+          "name": "Estado de cuenta sin cliente (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cobros/estado-cuenta?desde=2026-01-01&hasta=2026-12-31"
+          }
+        },
+        {
+          "name": "Estado de cuenta de cliente inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cobros/estado-cuenta?clienteId=00000000-0000-4000-8000-000000000000&desde=2026-01-01&hasta=2026-12-31"
+          }
+        },
+        {
+          "name": "Estado de cuenta con fechas al revés (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cobros/estado-cuenta?clienteId=00000000-0000-4000-8000-000000000000&desde=2026-12-31&hasta=2026-01-01"
+          }
         }
       ]
     },
@@ -2426,6 +2659,151 @@
               "mode": "raw",
               "raw": "{\n  \"mes\": \"2026-11\",\n  \"valores\": [\n    {\n      \"productoId\": \"00000000-0000-4000-8000-000000000000\",\n      \"cantidad\": 1.5\n    }\n  ]\n}"
             }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Cierre de mes",
+      "item": [
+        {
+          "name": "Estado de los meses",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const m = pm.response.json();",
+                  "pm.test('Trae 12 meses, el actual primero y sin terminar', () => { pm.expect(m).to.have.lengthOf(12); pm.expect(m[0].terminado).to.eql(false); pm.expect(m[1].terminado).to.eql(true); });"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/cierres"
+          }
+        },
+        {
+          "name": "Cerrar el mes en curso (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cierres",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mes\": \"2099-12\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Mes mal escrito (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cierres",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"mes\": \"2026-13\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reabrir un mes que no está cerrado (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/cierres/2000-01"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Bitácora",
+      "item": [
+        {
+          "name": "Bitácora de la última semana",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Es una lista con quién y qué', () => pm.response.json().forEach((r) => { pm.expect(r.usuarioNombre).to.be.a('string'); pm.expect(r.accion).to.be.a('string'); }));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/bitacora?desde=2026-01-01"
+          }
+        },
+        {
+          "name": "Fecha mal escrita (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/bitacora?desde=01-01-2026"
           }
         }
       ]

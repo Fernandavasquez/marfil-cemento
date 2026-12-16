@@ -132,11 +132,11 @@ function MovimientosPanelContenido() {
               <th className="px-4 py-3">Fecha</th>
               <th className="px-4 py-3">Materia prima</th>
               <th className="px-4 py-3">Tipo</th>
-              <th className="px-4 py-3">Detalle</th>
+              <th className="px-4 py-3 max-md:hidden">Detalle</th>
               <th className="px-4 py-3 text-right">Entra</th>
               <th className="px-4 py-3 text-right">Sale</th>
               <th className="px-4 py-3 text-right">Existencia</th>
-              <th className="px-4 py-3">Usuario</th>
+              <th className="px-4 py-3 max-md:hidden">Usuario</th>
             </tr>
           </thead>
           <tbody>
@@ -151,18 +151,18 @@ function MovimientosPanelContenido() {
             ) : (
               movimientos.map((m) => (
                 <tr key={m.id} className="border-b border-stone-100 last:border-0">
-                  <td className="px-4 py-3 whitespace-nowrap">{formatoDia(m.fecha)}</td>
+                  <td className="px-4 py-3 whitespace-nowrap max-sm:px-2 max-sm:text-xs">{formatoDia(m.fecha)}</td>
                   <td className="px-4 py-3">{m.producto.nombre}</td>
                   <td className="px-4 py-3">
                     <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${ESTILO_TIPO[m.tipo]}`}>
                       {TIPOS_MOVIMIENTO.find((t) => t.valor === m.tipo)?.texto}
                     </span>
                   </td>
-                  <td className="px-4 py-3 text-stone-600">{detalleMovimiento(m)}</td>
+                  <td className="px-4 py-3 text-stone-600 max-md:hidden">{detalleMovimiento(m)}</td>
                   <td className="px-4 py-3 text-right font-medium tabular-nums text-green-700">{m.cantidad > 0 ? formatoCantidad(m.cantidad) : ""}</td>
                   <td className="px-4 py-3 text-right font-medium tabular-nums text-red-600">{m.cantidad < 0 ? formatoCantidad(-m.cantidad) : ""}</td>
                   <td className="px-4 py-3 text-right tabular-nums">{formatoCantidad(m.stockResultante)}</td>
-                  <td className="px-4 py-3 text-xs text-stone-600">{m.usuario?.nombre ?? "—"}</td>
+                  <td className="px-4 py-3 text-xs text-stone-600 max-md:hidden">{m.usuario?.nombre ?? "—"}</td>
                 </tr>
               ))
             )}

@@ -5,10 +5,12 @@ import {
   clientesApi,
   facturasApi,
   productosApi,
+  salidasApi,
   type Cliente,
   type EstadoFactura,
   type Factura,
   type Producto,
+  type Salida,
 } from "@/lib/api";
 import {
   formatoCantidad,
@@ -16,6 +18,7 @@ import {
   formatoFactura,
   formatoNit,
   formatoQuetzales,
+  formatoSalida,
   hoyLocal,
 } from "@/lib/formato";
 import { reporteFacturas } from "@/lib/reportes";
@@ -83,6 +86,10 @@ function Contenido() {
   const [clienteId, setClienteId] = useState("");
   const [lineas, setLineas] = useState<LineaForm[]>(() => [lineaVacia()]);
   const [observaciones, setObservaciones] = useState("");
+  // Salidas sin factura del cliente elegido (se guardan con el cliente al que pertenecen).
+  const [salidasCliente, setSalidasCliente] = useState<{ clienteId: string; salidas: Salida[] } | null>(null);
+  const [salidaIds, setSalidaIds] = useState<string[]>([]);
+  const [recargaSalidas, setRecargaSalidas] = useState(0);
 
   // Filtros
   const [desde, setDesde] = useState(() => `${hoyLocal().slice(0, 7)}-01`);
@@ -139,6 +146,51 @@ function Contenido() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!clienteId) return;
+    let activo = true;
+    salidasApi
+      .listar({ clienteId, facturada: "no" })
+      .then((salidas) => {
+        if (activo) setSalidasCliente({ clienteId, salidas: [...salidas].sort((a, b) => a.numero - b.numero) });
+      })
+      .catch(() => {
+        if (activo) setSalidasCliente({ clienteId, salidas: [] });
+      });
+    return () => {
+      activo = false;
+    };
+  }, [clienteId, recargaSalidas]);
+
+  const pendientesCliente = salidasCliente?.clienteId === clienteId ? salidasCliente.salidas : null;
+
+  function elegirCliente(id: string) {
+    setClienteId(id);
+    setSalidaIds([]);
+  }
+
+  /** Marca o desmarca salidas y arma las líneas con lo despachado en ellas (conserva los precios ya escritos). */
+  function elegirSalidas(ids: string[]) {
+    setSalidaIds(ids);
+    const elegidas = (pendientesCliente ?? []).filter((s) => ids.includes(s.id));
+    if (!elegidas.length) {
+      setLineas([lineaVacia()]);
+      return;
+    }
+    const cantidades = new Map<string, number>();
+    for (const salida of elegidas) {
+      for (const l of salida.lineas) cantidades.set(l.producto.id, (cantidades.get(l.producto.id) ?? 0) + l.cantidad);
+    }
+    setLineas((actuales) =>
+      [...cantidades].map(([productoId, cantidad]) => {
+        const previa = actuales.find((a) => a.productoId === productoId);
+        const producto = productos.find((p) => p.id === productoId);
+        const precio = previa?.precio || (producto && producto.precioVenta > 0 ? producto.precioVenta.toFixed(2) : "");
+        return { clave: siguienteClave++, productoId, cantidad: String(cantidad), precio };
+      }),
+    );
+  }
+
   const clientesActivos = useMemo(() => clientes.filter((c) => c.activo), [clientes]);
   const subtotales = lineas.map((l) => calcularSubtotal(Number(l.cantidad), Number(l.precio)));
   const total = sumar(subtotales);
@@ -173,7 +225,10 @@ function Contenido() {
         clienteId,
         lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio) })),
         observaciones: observaciones.trim() || undefined,
+        salidaIds: salidaIds.length ? salidaIds : undefined,
       });
+      setSalidaIds([]);
+      setRecargaSalidas((n) => n + 1);
       setNumero("");
       setClienteId("");
       setLineas([lineaVacia()]);
@@ -274,12 +329,66 @@ function Contenido() {
               <ComboBuscar
                 required
                 valor={clienteId}
-                onCambiar={setClienteId}
+                onCambiar={elegirCliente}
                 placeholder={clientesActivos.length ? "Nombre o NIT" : "Aún no hay clientes"}
                 opciones={clientesActivos.map((c) => ({ valor: c.id, texto: c.nombre, detalle: `NIT ${formatoNit(c.nit)}`, buscarTambien: c.nit }))}
                 className={input}
               />
             </label>
+
+            {clienteId && (
+              <fieldset className="flex flex-col gap-2 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
+                <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Salidas de bodega que cobra</legend>
+                {pendientesCliente === null ? (
+                  <p className="text-sm text-stone-500">Buscando salidas sin factura…</p>
+                ) : pendientesCliente.length === 0 ? (
+                  <p className="text-sm text-stone-500">Este cliente no tiene salidas sin factura. Puedes facturar sin ligar salidas.</p>
+                ) : (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="text-xs text-stone-500">
+                        Marca las salidas que cobra esta factura: las líneas se llenan con lo despachado y puedes ajustarlas. Así se sabe con exactitud qué falta facturar.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => elegirSalidas(salidaIds.length === pendientesCliente.length ? [] : pendientesCliente.map((x) => x.id))}
+                        className="text-xs font-medium text-stone-700 underline-offset-2 hover:underline"
+                      >
+                        {salidaIds.length === pendientesCliente.length ? "Quitar todas" : "Marcar todas"}
+                      </button>
+                    </div>
+                    <ul className="grid grid-cols-1 gap-2 md:grid-cols-2">
+                      {pendientesCliente.map((sal) => {
+                        const marcada = salidaIds.includes(sal.id);
+                        const [primera, ...resto] = sal.lineas;
+                        return (
+                          <li key={sal.id}>
+                            <label
+                              className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 text-sm ${marcada ? "border-amber-400 bg-amber-50" : "border-stone-200 hover:bg-stone-50"}`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={marcada}
+                                onChange={() => elegirSalidas(marcada ? salidaIds.filter((x) => x !== sal.id) : [...salidaIds, sal.id])}
+                                className="mt-0.5"
+                              />
+                              <span className="min-w-0">
+                                <span className="font-mono font-medium">{formatoSalida(sal.numero)}</span>
+                                <span className="text-stone-500"> · {formatoDia(sal.fecha)}</span>
+                                <span className="block truncate text-xs text-stone-600">
+                                  {primera ? (resto.length ? `${primera.producto.nombre} y ${resto.length} más` : primera.producto.nombre) : "—"} ·{" "}
+                                  {formatoCantidad(sal.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades
+                                </span>
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  </>
+                )}
+              </fieldset>
+            )}
 
             <fieldset className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
               <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Materia prima facturada</legend>

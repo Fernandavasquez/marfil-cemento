@@ -18,6 +18,7 @@ import {
   type Salida,
 } from "@/lib/api";
 import { formatoCantidad, formatoDia, formatoQuetzales, formatoSalida } from "@/lib/formato";
+import { GraficasVentas } from "./graficas-ventas";
 import { LogoEmpresa } from "./logo-empresa";
 import { useUsuario } from "./sesion";
 
@@ -197,6 +198,8 @@ export function InicioPanel() {
               />
             )}
           </section>
+
+          {rol && ROLES_FACTURAS.includes(rol) && <GraficasVentas />}
 
           <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
             <div className="flex flex-col gap-8">

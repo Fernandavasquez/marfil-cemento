@@ -19,12 +19,17 @@ const productos = {
 
 const crear = (cliente = { id: 'c1', nombre: 'Ferretería', activo: true }) => {
   const manager = {
+    // Ningún mes cerrado.
+    query: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
     create: vi.fn((_: unknown, d: object) => d),
     save: vi.fn(async (d: object) => ({ ...d, id: 's1' })),
+    findOne: vi.fn(async (..._args: unknown[]) => ({ id: 's1', numero: 8, fecha: '2026-12-10' })),
+    find: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
+    delete: vi.fn(async (..._args: unknown[]) => ({})),
   };
   const repo = {
     findOne: vi.fn(async () => ({ id: 's1' })),
-    manager: { transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)) },
+    manager: { transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)), query: vi.fn(async () => []) },
   };
   const inventario = { mover: vi.fn(async (..._args: unknown[]) => ({})) };
   const service = new SalidasService(
@@ -78,5 +83,27 @@ describe('SalidaPolicy', () => {
     expect(policy.ver(con(RolUsuario.VENDEDOR))).toBe(true);
     expect(policy.anular(con(RolUsuario.BODEGUERO))).toBe(false);
     expect(policy.anular(con(RolUsuario.ADMIN))).toBe(true);
+  });
+});
+
+describe('mes cerrado', () => {
+  it('no deja registrar una salida con fecha en un mes cerrado', async () => {
+    const { manager, service } = crear();
+    manager.query.mockResolvedValueOnce([{ '?column?': 1 }]);
+    await expect(
+      service.create({ fecha: '2026-11-20', clienteId: 'c1', lineas: [{ productoId: 'a', cantidad: 1 }] } as never, { id: 'u1' } as never),
+    ).rejects.toThrow(/noviembre 2026 está cerrado: no se puede registrar salidas/);
+    expect(manager.save).not.toHaveBeenCalled();
+    expect(manager.query).toHaveBeenCalledWith(expect.stringContaining('cierres_mes'), ['2026-11']);
+  });
+});
+
+describe('salida facturada', () => {
+  it('no deja anular una salida que ya está en una factura vigente', async () => {
+    const { manager, service } = crear();
+    // 1.º consulta: mes abierto; 2.º: la factura que la cobra.
+    manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ salida_id: 's1', id: 'f1', serie: 'A', numero: '45' }]);
+    await expect(service.remove('s1')).rejects.toThrow(/S-000008 ya está en la factura A-45: anula primero la factura/);
+    expect(manager.delete).not.toHaveBeenCalled();
   });
 });

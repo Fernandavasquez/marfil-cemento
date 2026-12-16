@@ -20,9 +20,12 @@ const productos = {
 const crear = ({ existente = null as object | null, cliente = { id: 'c1', nombre: 'Ferretería', activo: true } } = {}) => {
   const repo = {
     findOne: vi.fn(async (opciones: { where: { id?: string } }) =>
-      opciones.where.id ? { id: 'f1', serie: 'A', numero: '7', total: 500, estado: 'vigente' } : existente,
+      opciones.where.id ? { id: 'f1', serie: 'A', numero: '7', fecha: '2026-12-01', total: 500, estado: 'vigente' } : existente,
     ),
-    manager: { query: vi.fn(async (..._args: unknown[]) => [] as object[]) },
+    manager: {
+      query: vi.fn(async (..._args: unknown[]) => [] as object[]),
+      transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn({ getRepository: () => repo, query: repo.manager.query })),
+    },
     create: vi.fn((d: object) => d),
     save: vi.fn(async (d: object) => ({ ...d, id: 'f1' })),
     update: vi.fn(async (..._args: unknown[]) => ({ affected: 1 })),
@@ -93,7 +96,8 @@ describe('FacturasService.anular', () => {
 
   it('no deja anular una factura con cobros vigentes', async () => {
     const { repo, service } = crear();
-    repo.manager.query.mockResolvedValueOnce([{ factura_id: 'f1', pagado: '200.50' }]);
+    // Primero pide las salidas ligadas, después los cobros.
+    repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ factura_id: 'f1', pagado: '200.50' }]);
     await expect(service.anular('f1', 'error', { id: 'adm' } as Usuario)).rejects.toThrow(/A-7 tiene cobros por Q200.50: anúlalos primero/);
     expect(repo.update).not.toHaveBeenCalled();
   });
@@ -159,5 +163,59 @@ describe('armarResumen (despachado contra facturado)', () => {
     expect(b).toMatchObject({ montoPorFacturar: 0, sinPrecio: true });
     expect(r).toMatchObject({ montoFacturado: 12115, montoPorFacturar: 1710 });
     expect(r.clientes[0].id).toBe('a');
+  });
+});
+
+describe('estadísticas del inicio', () => {
+  it('toma 12 meses cruzando el año y rellena con cero los meses sin ventas', async () => {
+    const { completarMeses, ultimosMeses } = await import('./estadisticas.js');
+    const meses = ultimosMeses('2027-02', 12);
+    expect([meses[0], meses.at(-1), meses.length]).toEqual(['2026-03', '2027-02', 12]);
+    const r = completarMeses(['2026-11', '2026-12'], [{ mes: '2026-12', facturado: '1500.50', cobrado: '200', facturas: 3 }]);
+    expect(r).toEqual([
+      { mes: '2026-11', facturado: 0, cobrado: 0, facturas: 0 },
+      { mes: '2026-12', facturado: 1500.5, cobrado: 200, facturas: 3 },
+    ]);
+  });
+});
+
+describe('facturas ligadas a salidas', () => {
+  // En cada caso la 1.ª consulta es la del mes cerrado (ninguno).
+  const linea = [{ productoId: 'a', cantidad: 1, precioUnitario: 1 }];
+  const salida = (id: string, cliente = 'c1', numero = 10) => ({ id, numero, cliente_id: cliente });
+
+  it('guarda el enlace con las salidas del mismo cliente', async () => {
+    const { repo, service } = crear();
+    repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([salida('s1'), salida('s2', 'c1', 11)]).mockResolvedValueOnce([]);
+    await service.create({ ...base, lineas: linea, salidaIds: ['s1', 's2'] }, usuario);
+    const insertar = repo.manager.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO facturas_salidas'));
+    expect(insertar?.[1]).toEqual(['f1', ['s1', 's2']]);
+  });
+
+  it('rechaza salidas de otro cliente, repetidas o ya facturadas', async () => {
+    const otro = crear();
+    otro.repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([salida('s1', 'c2', 7)]);
+    await expect(otro.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/S-000007 es de otro cliente/);
+
+    const repetida = crear();
+    await expect(repetida.service.create({ ...base, lineas: linea, salidaIds: ['s1', 's1'] }, usuario)).rejects.toThrow(/repetida/);
+
+    const ocupada = crear();
+    ocupada.repo.manager.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([salida('s1', 'c1', 3)])
+      .mockResolvedValueOnce([{ salida_id: 's1', id: 'f9', serie: 'B', numero: '12' }]);
+    await expect(ocupada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/S-000003 ya está en la factura B-12/);
+    expect(ocupada.repo.save).not.toHaveBeenCalled();
+
+    const borrada = crear();
+    borrada.repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // mes abierto; ninguna salida
+    await expect(borrada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/ya no existe/);
+  });
+
+  it('valida la lista de salidas en el DTO', async () => {
+    const dto = plainToInstance(CreateFacturaDto, { ...base, lineas: linea, salidaIds: ['no-es-uuid'] });
+    const errores = await validate(dto);
+    expect(errores.map((e) => e.property)).toContain('salidaIds');
   });
 });

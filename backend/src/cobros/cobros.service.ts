@@ -3,19 +3,50 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Banco } from '../bancos/entities/banco.entity.js';
 import { hoyGuatemala, validarFecha } from '../common/fechas.js';
+import { exigirMesAbierto } from '../common/cierres.js';
 import { EstadoFactura, Factura } from '../facturas/entities/factura.entity.js';
-import { textoFactura } from '../facturas/facturas.service.js';
+import { FacturasService, textoFactura } from '../facturas/facturas.service.js';
+import type { ClienteResumen } from '../facturas/resumen.js';
+import { ClientesService } from '../clientes/clientes.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
-import { armarCuentas, errorMonto, type CuentasPorCobrar, type FilaCuenta } from './calculo.js';
+import {
+  armarCuentas,
+  armarEstadoCuenta,
+  errorMonto,
+  type CuentaCliente,
+  type CuentasPorCobrar,
+  type EstadoCuentaMovimientos,
+  type FilaCuenta,
+  type MovimientoCuenta,
+} from './calculo.js';
 import type { CreateCobroDto } from './dto/create-cobro.dto.js';
-import type { FiltroCobrosDto, FiltroCuentasDto } from './dto/filtro-cobros.dto.js';
+import type { FiltroCobrosDto, FiltroCuentasDto, FiltroEstadoCuentaDto } from './dto/filtro-cobros.dto.js';
 import { Cobro, EstadoCobro, FormaCobro } from './entities/cobro.entity.js';
+
+const TEXTO_FORMA: Record<FormaCobro, string> = {
+  [FormaCobro.EFECTIVO]: 'Efectivo',
+  [FormaCobro.DEPOSITO]: 'Depósito',
+  [FormaCobro.TRANSFERENCIA]: 'Transferencia',
+  [FormaCobro.CHEQUE]: 'Cheque',
+};
+
+export interface EstadoCuenta extends EstadoCuentaMovimientos {
+  cliente: { id: string; nombre: string; nit: string; direccion: string | null; telefono: string | null };
+  desde: string;
+  hasta: string;
+  /** Facturas con saldo al día "hasta", con su antigüedad. */
+  pendientes: CuentaCliente | null;
+  /** Despachado contra facturado en el periodo, por materia prima. */
+  despacho: ClienteResumen | null;
+}
 
 @Injectable()
 export class CobrosService {
   constructor(
     @InjectRepository(Cobro)
     private readonly cobrosRepo: Repository<Cobro>,
+    private readonly facturas: FacturasService,
+    private readonly clientes: ClientesService,
   ) {}
 
   /** Registra un pago o abono. Bloquea la factura para que dos cobros a la vez no pasen del saldo. */
@@ -31,6 +62,7 @@ export class CobrosService {
       if (factura.estado !== EstadoFactura.VIGENTE) {
         throw new ConflictException(`La factura ${textoFactura(factura)} está anulada`);
       }
+      await exigirMesAbierto(manager, dto.fecha, 'registrar cobros en él');
       if (dto.fecha < factura.fecha) {
         throw new BadRequestException('La fecha del cobro no puede ser anterior a la de la factura');
       }
@@ -103,7 +135,8 @@ export class CobrosService {
 
   /** Anula el cobro: se conserva con su motivo y el saldo de la factura vuelve a subir. */
   async anular(id: string, motivo: string, usuario: Usuario): Promise<Cobro> {
-    await this.findOne(id);
+    const cobro = await this.findOne(id);
+    await exigirMesAbierto(this.cobrosRepo.manager, cobro.fecha, 'anular sus cobros');
     const texto = motivo.trim();
     if (!texto) throw new BadRequestException('Escribe el motivo de la anulación');
     const resultado = await this.cobrosRepo.update(
@@ -130,5 +163,61 @@ export class CobrosService {
       [corte, filtro.clienteId ?? null],
     )) as FilaCuenta[];
     return armarCuentas(filas, corte);
+  }
+
+  /** Estado de cuenta del cliente en un periodo: saldo anterior, facturas y cobros, y saldo final. */
+  async estadoCuenta(filtro: FiltroEstadoCuentaDto): Promise<EstadoCuenta> {
+    const { clienteId, desde, hasta } = filtro;
+    if (desde > hasta) throw new BadRequestException('La fecha "desde" es posterior a "hasta"');
+    const cliente = await this.clientes.findOne(clienteId);
+    const m = this.cobrosRepo.manager;
+    const [[anterior], facturas, cobros, cuentas, resumen] = await Promise.all([
+      m.query(
+        `SELECT
+           COALESCE((SELECT SUM(total) FROM facturas WHERE cliente_id = $1 AND estado = 'vigente' AND fecha < $2), 0)
+         - COALESCE((SELECT SUM(co.monto) FROM cobros co JOIN facturas f ON f.id = co.factura_id
+                     WHERE f.cliente_id = $1 AND f.estado = 'vigente' AND co.estado = 'vigente' AND co.fecha < $2), 0) AS saldo`,
+        [clienteId, desde],
+      ) as Promise<{ saldo: string }[]>,
+      m.query(
+        `SELECT to_char(fecha, 'YYYY-MM-DD') AS fecha, serie, numero, total, observaciones FROM facturas
+         WHERE cliente_id = $1 AND estado = 'vigente' AND fecha BETWEEN $2 AND $3`,
+        [clienteId, desde, hasta],
+      ) as Promise<{ fecha: string; serie: string; numero: string; total: string; observaciones: string | null }[]>,
+      m.query(
+        `SELECT to_char(co.fecha, 'YYYY-MM-DD') AS fecha, co.monto, co.forma, co.referencia, b.nombre AS banco, f.serie, f.numero
+         FROM cobros co JOIN facturas f ON f.id = co.factura_id LEFT JOIN bancos b ON b.id = co.banco_id
+         WHERE f.cliente_id = $1 AND f.estado = 'vigente' AND co.estado = 'vigente' AND co.fecha BETWEEN $2 AND $3`,
+        [clienteId, desde, hasta],
+      ) as Promise<{ fecha: string; monto: string; forma: FormaCobro; referencia: string | null; banco: string | null; serie: string; numero: string }[]>,
+      this.cuentasPorCobrar({ corte: hasta, clienteId }),
+      this.facturas.resumenClientes({ clienteId, desde, hasta }),
+    ]);
+    const movimientos: Omit<MovimientoCuenta, 'saldo'>[] = [
+      ...facturas.map((f) => ({
+        fecha: f.fecha,
+        tipo: 'factura' as const,
+        documento: textoFactura(f),
+        detalle: f.observaciones ? `Factura · ${f.observaciones}` : 'Factura',
+        cargo: Number(f.total),
+        abono: 0,
+      })),
+      ...cobros.map((c) => ({
+        fecha: c.fecha,
+        tipo: 'cobro' as const,
+        documento: textoFactura(c),
+        detalle: [`Pago · ${TEXTO_FORMA[c.forma]}`, c.banco, c.referencia ? `N.º ${c.referencia}` : null].filter(Boolean).join(' · '),
+        cargo: 0,
+        abono: Number(c.monto),
+      })),
+    ];
+    return {
+      cliente: { id: cliente.id, nombre: cliente.nombre, nit: cliente.nit, direccion: cliente.direccion ?? null, telefono: cliente.telefono ?? null },
+      desde,
+      hasta,
+      ...armarEstadoCuenta(Math.round(Number(anterior?.saldo ?? 0) * 100) / 100, movimientos),
+      pendientes: cuentas.clientes[0] ?? null,
+      despacho: resumen.clientes[0] ?? null,
+    };
   }
 }

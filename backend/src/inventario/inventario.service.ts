@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, EntityManager, LessThanOrEqual, MoreThanOrEqual, Repository, type FindOptionsWhere } from 'typeorm';
 import { hoyGuatemala, validarFecha } from '../common/fechas.js';
+import { exigirMesAbierto } from '../common/cierres.js';
 import { Producto } from '../productos/entities/producto.entity.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import { AjustarExistenciaDto } from './dto/ajustar-existencia.dto.js';
@@ -83,6 +84,7 @@ export class InventarioService {
     const fecha = dto.fecha ?? hoyGuatemala();
     validarFecha(fecha, 'del conteo');
     return this.movimientosRepo.manager.transaction(async (manager) => {
+      await exigirMesAbierto(manager, fecha, 'ajustar la existencia con fecha en él');
       const producto = await manager.findOne(Producto, {
         where: { id: dto.productoId },
         lock: { mode: 'pessimistic_write' },

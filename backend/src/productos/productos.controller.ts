@@ -13,6 +13,7 @@ import {
 import { Can } from '@nestjs/authorization';
 import { CreateProductoDto } from './dto/create-producto.dto.js';
 import { UpdateProductoDto } from './dto/update-producto.dto.js';
+import { GuardarMinimosDto } from './dto/guardar-minimos.dto.js';
 import { ProductoPolicy } from './producto.policy.js';
 import { ProductosService } from './productos.service.js';
 
@@ -37,6 +38,13 @@ export class ProductosController {
   @Can.Anyone()
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.productosService.findOne(id);
+  }
+
+  /** Guarda varios stocks mínimos a la vez (va antes de ':id'). */
+  @Patch('minimos')
+  @Can(ProductoPolicy, 'gestionar')
+  guardarMinimos(@Body() dto: GuardarMinimosDto) {
+    return this.productosService.guardarMinimos(dto.minimos);
   }
 
   @Patch(':id')

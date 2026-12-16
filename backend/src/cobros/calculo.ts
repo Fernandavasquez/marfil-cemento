@@ -110,3 +110,46 @@ export function armarCuentas(filas: FilaCuenta[], corte: string): CuentasPorCobr
   }
   return { corte, saldo: aQ(saldo), tramos: general, clientes };
 }
+
+export interface MovimientoCuenta {
+  fecha: string;
+  tipo: 'factura' | 'cobro';
+  /** Factura "A-12" o, en un cobro, la factura que paga. */
+  documento: string;
+  detalle: string;
+  cargo: number;
+  abono: number;
+  /** Saldo después de este movimiento. */
+  saldo: number;
+}
+
+export interface EstadoCuentaMovimientos {
+  saldoAnterior: number;
+  movimientos: MovimientoCuenta[];
+  cargos: number;
+  abonos: number;
+  saldoFinal: number;
+}
+
+/**
+ * Libro del cliente: parte del saldo anterior y suma facturas (cargos) y resta
+ * cobros (abonos) en orden de fecha; el mismo día, primero la factura.
+ */
+export function armarEstadoCuenta(
+  saldoAnterior: number,
+  movimientos: Omit<MovimientoCuenta, 'saldo'>[],
+): EstadoCuentaMovimientos {
+  const orden = [...movimientos].sort(
+    (a, b) => a.fecha.localeCompare(b.fecha) || (a.tipo === b.tipo ? a.documento.localeCompare(b.documento) : a.tipo === 'factura' ? -1 : 1),
+  );
+  let saldo = centavos(saldoAnterior);
+  let cargos = 0;
+  let abonos = 0;
+  const conSaldo = orden.map((m) => {
+    cargos += centavos(m.cargo);
+    abonos += centavos(m.abono);
+    saldo += centavos(m.cargo) - centavos(m.abono);
+    return { ...m, saldo: aQ(saldo) };
+  });
+  return { saldoAnterior, movimientos: conSaldo, cargos: aQ(cargos), abonos: aQ(abonos), saldoFinal: aQ(saldo) };
+}

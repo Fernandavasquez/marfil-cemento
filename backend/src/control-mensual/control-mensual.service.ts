@@ -2,6 +2,7 @@ import { BadRequestException, Injectable, NotFoundException } from '@nestjs/comm
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { hoyGuatemala } from '../common/fechas.js';
+import { exigirMesAbierto } from '../common/cierres.js';
 import { Producto } from '../productos/entities/producto.entity.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import {
@@ -189,6 +190,7 @@ export class ControlMensualService {
     if (existen !== ids.length) throw new NotFoundException('Alguna materia prima no existe');
 
     await this.pendientesRepo.manager.transaction(async (m) => {
+      await exigirMesAbierto(m, `${dto.mes}-01`, 'cambiar sus restantes iniciales');
       const repo = m.getRepository(PendienteInicial);
       const quitar = dto.valores.filter((v) => v.cantidad == null).map((v) => v.productoId);
       if (quitar.length) await repo.delete({ productoId: In(quitar) });

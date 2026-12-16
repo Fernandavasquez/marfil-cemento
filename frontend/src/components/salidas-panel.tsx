@@ -11,7 +11,7 @@ import {
   type Producto,
   type Salida,
 } from "@/lib/api";
-import { formatoCantidad, formatoDia, formatoNit, formatoSalida, hoyLocal } from "@/lib/formato";
+import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoSalida, hoyLocal } from "@/lib/formato";
 import { reporteSalidas } from "@/lib/reportes";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ComboBuscar } from "./combo-buscar";
@@ -75,15 +75,16 @@ function SalidasPanelContenido() {
   const [desde, setDesde] = useState(inicioDeMes);
   const [hasta, setHasta] = useState("");
   const [filtroCliente, setFiltroCliente] = useState("");
+  const [facturada, setFacturada] = useState<"" | "si" | "no">("");
 
   const cargarSalidas = useCallback(async () => {
     try {
-      setSalidas(await salidasApi.listar({ desde, hasta, clienteId: filtroCliente }));
+      setSalidas(await salidasApi.listar({ desde, hasta, clienteId: filtroCliente, facturada: facturada || undefined }));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al cargar las salidas");
     }
-  }, [desde, hasta, filtroCliente]);
+  }, [desde, hasta, filtroCliente, facturada]);
 
   const cargarProductos = useCallback(async () => {
     try {
@@ -96,7 +97,7 @@ function SalidasPanelContenido() {
   useEffect(() => {
     let activo = true;
     salidasApi
-      .listar({ desde, hasta, clienteId: filtroCliente })
+      .listar({ desde, hasta, clienteId: filtroCliente, facturada: facturada || undefined })
       .then((data) => {
         if (activo) {
           setSalidas(data);
@@ -112,7 +113,7 @@ function SalidasPanelContenido() {
     return () => {
       activo = false;
     };
-  }, [desde, hasta, filtroCliente]);
+  }, [desde, hasta, filtroCliente, facturada]);
 
   useEffect(() => {
     let activo = true;
@@ -201,6 +202,7 @@ function SalidasPanelContenido() {
   const filtrosTexto = [
     desde || hasta ? `Fechas: ${desde ? formatoDia(desde) : "inicio"} a ${hasta ? formatoDia(hasta) : "hoy"}` : "",
     filtroCliente ? `Cliente: ${clientes.find((c) => c.id === filtroCliente)?.nombre ?? ""}` : "",
+    facturada ? `Factura: ${facturada === "no" ? "Sin factura" : "Facturadas"}` : "",
   ].filter(Boolean);
 
   const input =
@@ -272,6 +274,7 @@ function SalidasPanelContenido() {
                       Cantidad
                       <input
                         type="number"
+                        inputMode="numeric"
                         min="1"
                         step="1"
                         required
@@ -379,6 +382,14 @@ function SalidasPanelContenido() {
               />
             </div>
           </label>
+          <label className={etiqueta}>
+            Factura
+            <select value={facturada} onChange={(e) => setFacturada(e.target.value as "" | "si" | "no")} className={input}>
+              <option value="">Todas</option>
+              <option value="no">Sin factura</option>
+              <option value="si">Facturadas</option>
+            </select>
+          </label>
           <ExportarBoton cantidad={salidas.length} reporte={() => reporteSalidas(salidas, filtrosTexto)} />
         </div>
 
@@ -404,9 +415,9 @@ function SalidasPanelContenido() {
               <tr>
                 <th className="px-4 py-3">Salida</th>
                 <th className="px-4 py-3">Cliente</th>
-                <th className="px-4 py-3">Materia prima</th>
-                <th className="px-4 py-3">Registró</th>
-                <th className="px-4 py-3" />
+                <th className="px-4 py-3 max-sm:hidden">Materia prima</th>
+                <th className="px-4 py-3 max-md:hidden">Registró</th>
+                <th className="px-4 py-3 max-sm:hidden" />
               </tr>
             </thead>
             <tbody>
@@ -431,20 +442,32 @@ function SalidasPanelContenido() {
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="font-mono font-medium">{formatoSalida(s.numero)}</div>
                         <div className="text-xs text-stone-500">{formatoDia(s.fecha)}</div>
+                        {s.factura ? (
+                          <span className="mt-1 inline-block rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800" title="Factura que cobra esta salida">
+                            Factura {formatoFactura(s.factura)}
+                          </span>
+                        ) : (
+                          <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">Sin factura</span>
+                        )}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium">{s.cliente.nombre}</div>
                         <div className="text-xs text-stone-500">NIT {formatoNit(s.cliente.nit)}</div>
+                        {/* En celular la materia prima va aquí, sin columnas aparte. */}
+                        <div className="mt-1 text-xs text-stone-700 sm:hidden">
+                          {primera ? (resto.length ? `${primera.producto.nombre} y ${resto.length} más` : primera.producto.nombre) : "—"} ·{" "}
+                          {formatoCantidad(s.lineas.reduce((t, l) => t + l.cantidad, 0))} u.
+                        </div>
                       </td>
-                      <td className="px-4 py-3">
+                      <td className="px-4 py-3 max-sm:hidden">
                         <div className="font-medium">
                           {primera ? (resto.length ? `${primera.producto.nombre} y ${resto.length} más` : primera.producto.nombre) : "—"}
                         </div>
                         <div className="text-xs text-stone-500">{formatoCantidad(s.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades</div>
                       </td>
-                      <td className="px-4 py-3 text-xs text-stone-600">{s.registradoPor.nombre}</td>
+                      <td className="px-4 py-3 text-xs text-stone-600 max-md:hidden">{s.registradoPor.nombre}</td>
                       {/* Los botones de la fila no abren la ficha. */}
-                      <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                      <td className="px-4 py-3 text-right whitespace-nowrap max-sm:hidden" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-3">
                           {puedeAnular && (
                             <button type="button" onClick={() => anular(s)} className="text-xs text-red-600 hover:underline">

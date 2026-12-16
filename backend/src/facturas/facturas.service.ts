@@ -6,18 +6,22 @@ import {
   MoreThanOrEqual,
   QueryFailedError,
   Repository,
+  type EntityManager,
   type FindOptionsWhere,
 } from 'typeorm';
 import { ClientesService } from '../clientes/clientes.service.js';
 import { saldoFactura } from '../cobros/calculo.js';
 import { calcularSubtotal, calcularTotal, quetzales } from '../common/dinero.js';
-import { validarFecha } from '../common/fechas.js';
+import { exigirMesAbierto } from '../common/cierres.js';
+import { hoyGuatemala, validarFecha } from '../common/fechas.js';
+import { facturasDeSalidas, textoSalida } from '../common/salidas-facturadas.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
 import { ProductosService } from '../productos/productos.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import type { CreateFacturaDto } from './dto/create-factura.dto.js';
 import type { FiltroFacturasDto } from './dto/filtro-facturas.dto.js';
 import type { FiltroResumenDto } from './dto/filtro-resumen.dto.js';
+import { completarMeses, ultimosMeses, type Estadisticas, type TopVenta } from './estadisticas.js';
 import { armarResumen, type FilaResumenBruta, type ResumenFacturacion } from './resumen.js';
 import { FacturaLinea } from './entities/factura-linea.entity.js';
 import { EstadoFactura, Factura } from './entities/factura.entity.js';
@@ -70,12 +74,19 @@ export class FacturasService {
       }),
     );
 
+    const salidaIds = dto.salidaIds ?? [];
+    if (new Set(salidaIds).size !== salidaIds.length) throw new BadRequestException('Hay una salida repetida');
+
+    await exigirMesAbierto(this.facturasRepo.manager, dto.fecha, 'registrar facturas en él');
     const existente = await this.facturasRepo.findOne({ where: { serie, numero }, loadEagerRelations: false });
     if (existente) throw new ConflictException(`La factura ${textoFactura({ serie, numero })} ya está registrada`);
 
     try {
-      const factura = await this.facturasRepo.save(
-        this.facturasRepo.create({
+      const id = await this.facturasRepo.manager.transaction(async (manager) => {
+        await this.revisarSalidas(manager, salidaIds, cliente.id);
+        const repo = manager.getRepository(Factura);
+        const factura = await repo.save(
+          repo.create({
           serie,
           numero,
           fecha: dto.fecha,
@@ -85,8 +96,16 @@ export class FacturasService {
           observaciones: dto.observaciones?.trim() || null,
           registradoPor: { id: usuario.id },
         }),
-      );
-      return this.findOne(factura.id);
+        );
+        if (salidaIds.length) {
+          await manager.query(
+            `INSERT INTO facturas_salidas (factura_id, salida_id) SELECT $1, UNNEST($2::uuid[])`,
+            [factura.id, salidaIds],
+          );
+        }
+        return factura.id;
+      });
+      return this.findOne(id);
     } catch (error) {
       // Dos personas registrando el mismo número a la vez.
       if (
@@ -97,6 +116,55 @@ export class FacturasService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Las salidas a ligar deben existir, ser del cliente de la factura y no estar en otra
+   * factura vigente. Se bloquean para que dos facturas no tomen la misma salida a la vez.
+   */
+  private async revisarSalidas(manager: EntityManager, salidaIds: string[], clienteId: string) {
+    if (!salidaIds.length) return;
+    const filas = (await manager.query(
+      `SELECT id, numero, cliente_id FROM salidas WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      [salidaIds],
+    )) as { id: string; numero: number; cliente_id: string }[];
+    if (filas.length !== salidaIds.length) throw new NotFoundException('Una de las salidas ya no existe: vuelve a cargar la lista');
+    const ajena = filas.find((s) => s.cliente_id !== clienteId);
+    if (ajena) throw new BadRequestException(`La salida ${textoSalida(ajena.numero)} es de otro cliente`);
+    const facturadas = await facturasDeSalidas(manager, salidaIds);
+    const ocupada = filas.find((s) => facturadas.has(s.id));
+    if (ocupada) {
+      throw new ConflictException(
+        `La salida ${textoSalida(ocupada.numero)} ya está en la factura ${textoFactura(facturadas.get(ocupada.id)!)}`,
+      );
+    }
+  }
+
+  /** Ventas de los últimos 12 meses (con el actual) y lo que más se vendió en ese tiempo. */
+  async estadisticas(): Promise<Estadisticas> {
+    const meses = ultimosMeses(hoyGuatemala().slice(0, 7), 12);
+    const desde = `${meses[0]}-01`;
+    const hasta = hoyGuatemala();
+    const q = (sql: string) => this.facturasRepo.manager.query(sql, [desde, hasta]);
+    const [porMes, materia, clientes] = await Promise.all([
+      q(`SELECT mes, SUM(facturado) AS facturado, SUM(cobrado) AS cobrado, SUM(facturas)::int AS facturas FROM (
+           SELECT to_char(fecha, 'YYYY-MM') AS mes, total AS facturado, 0 AS cobrado, 1 AS facturas FROM facturas
+           WHERE estado = 'vigente' AND fecha BETWEEN $1 AND $2
+           UNION ALL
+           SELECT to_char(fecha, 'YYYY-MM'), 0, monto, 0 FROM cobros WHERE estado = 'vigente' AND fecha BETWEEN $1 AND $2
+         ) t GROUP BY mes`),
+      q(`SELECT p.id, p.nombre, SUM(l.subtotal) AS monto, SUM(l.cantidad) AS cantidad
+         FROM facturas f JOIN facturas_lineas l ON l.factura_id = f.id JOIN productos p ON p.id = l.producto_id
+         WHERE f.estado = 'vigente' AND f.fecha BETWEEN $1 AND $2
+         GROUP BY p.id, p.nombre ORDER BY monto DESC LIMIT 8`),
+      q(`SELECT c.id, c.nombre, SUM(f.total) AS monto, COUNT(*)::int AS cantidad
+         FROM facturas f JOIN clientes c ON c.id = f.cliente_id
+         WHERE f.estado = 'vigente' AND f.fecha BETWEEN $1 AND $2
+         GROUP BY c.id, c.nombre ORDER BY monto DESC LIMIT 8`),
+    ]);
+    const top = (filas: Record<string, unknown>[]): TopVenta[] =>
+      filas.map((f) => ({ id: String(f.id), nombre: String(f.nombre), monto: Number(f.monto), cantidad: Number(f.cantidad) }));
+    return { desde, hasta, meses: completarMeses(meses, porMes), materiaPrima: top(materia), clientes: top(clientes) };
   }
 
   /** Facturas más recientes primero. */
@@ -115,9 +183,14 @@ export class FacturasService {
       .then((facturas) => this.conPagos(facturas));
   }
 
-  /** Agrega a cada factura lo pagado (cobros vigentes) y su saldo. */
+  /** Agrega a cada factura lo pagado (cobros vigentes), su saldo y las salidas que cobra. */
   private async conPagos(facturas: Factura[]): Promise<Factura[]> {
     if (!facturas.length) return facturas;
+    const ligadas = (await this.facturasRepo.manager.query(
+      `SELECT fs.factura_id, s.id, s.numero, s.fecha FROM facturas_salidas fs JOIN salidas s ON s.id = fs.salida_id
+       WHERE fs.factura_id = ANY($1::uuid[]) ORDER BY s.numero`,
+      [facturas.map((f) => f.id)],
+    )) as { factura_id: string; id: string; numero: number; fecha: string }[];
     const filas = (await this.facturasRepo.manager.query(
       `SELECT factura_id, SUM(monto) AS pagado FROM cobros
        WHERE estado = 'vigente' AND factura_id = ANY($1::uuid[]) GROUP BY factura_id`,
@@ -125,6 +198,7 @@ export class FacturasService {
     )) as { factura_id: string; pagado: string }[];
     const pagos = new Map(filas.map((f) => [f.factura_id, Number(f.pagado)]));
     for (const f of facturas) {
+      f.salidas = ligadas.filter((s) => s.factura_id === f.id).map((s) => ({ id: s.id, numero: Number(s.numero), fecha: s.fecha }));
       f.pagado = pagos.get(f.id) ?? 0;
       f.saldo = f.estado === EstadoFactura.VIGENTE ? saldoFactura(f.total, f.pagado) : 0;
     }
@@ -133,8 +207,8 @@ export class FacturasService {
 
   /**
    * Por cliente y materia prima: lo despachado (salidas de bodega) contra lo facturado
-   * (facturas vigentes), y lo que falta por facturar. Las facturas no se ligan a una
-   * salida en particular: se comparan las cantidades del periodo.
+   * (facturas vigentes), y lo que falta por facturar, comparando las cantidades del periodo.
+   * Para saber qué salida en particular falta facturar, ver las salidas "sin factura".
    */
   async resumenClientes(filtro: FiltroResumenDto = {}): Promise<ResumenFacturacion> {
     const desde = filtro.desde ?? null;
@@ -192,6 +266,7 @@ export class FacturasService {
     const factura = await this.findOne(id);
     const texto = motivo.trim();
     if (!texto) throw new BadRequestException('Escribe el motivo de la anulación');
+    await exigirMesAbierto(this.facturasRepo.manager, factura.fecha, 'anular sus facturas');
     if (factura.estado === EstadoFactura.VIGENTE && (factura.pagado ?? 0) > 0) {
       throw new ConflictException(
         `La factura ${textoFactura(factura)} tiene cobros por ${quetzales(factura.pagado!)}: anúlalos primero en Cobros a clientes`,

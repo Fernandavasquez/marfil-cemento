@@ -14,6 +14,8 @@ import { InventarioModule } from './inventario/inventario.module.js';
 import { SalidasModule } from './salidas/salidas.module.js';
 import { FacturasModule } from './facturas/facturas.module.js';
 import { CobrosModule } from './cobros/cobros.module.js';
+import { BitacoraModule } from './bitacora/bitacora.module.js';
+import { CierresModule } from './cierres/cierres.module.js';
 import { ControlMensualModule } from './control-mensual/control-mensual.module.js';
 import { NotasEntradaModule } from './notas-entrada/notas-entrada.module.js';
 import { ProductosModule } from './productos/productos.module.js';
@@ -62,6 +64,8 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     SalidasModule,
     FacturasModule,
     CobrosModule,
+    BitacoraModule,
+    CierresModule,
     ControlMensualModule,
   ],
   controllers: [AppController],

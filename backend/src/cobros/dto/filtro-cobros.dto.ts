@@ -33,3 +33,14 @@ export class FiltroCuentasDto {
   @IsUUID('4')
   clienteId?: string;
 }
+
+export class FiltroEstadoCuentaDto {
+  @IsUUID('4', { message: 'Elige el cliente' })
+  clienteId: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'desde debe ser AAAA-MM-DD' })
+  desde: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'hasta debe ser AAAA-MM-DD' })
+  hasta: string;
+}

@@ -197,6 +197,7 @@ export function reporteSalidas(
         { titulo: "Código", valor: (f) => f.linea.producto.codigo, ancho: 10 },
         { titulo: "Materia prima", valor: (f) => f.linea.producto.nombre, ancho: 28 },
         { titulo: "Cantidad", valor: (f) => f.linea.cantidad, tipo: "numero", ancho: 10, total: true },
+        { titulo: "Factura", valor: (f) => (f.salida.factura ? formatoFactura(f.salida.factura) : "Sin factura"), ancho: 14 },
         { titulo: "Observaciones", valor: (f) => f.salida.observaciones, ancho: 30 },
         { titulo: "Registró", valor: (f) => f.salida.registradoPor.nombre, ancho: 18 },
       ],

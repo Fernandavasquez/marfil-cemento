@@ -2,7 +2,7 @@
 import type { LineaSalida, MovimientoInventario, Salida } from "./api";
 import { exportarExcel } from "./exportar";
 import { descargarFichaPdf } from "./ficha-pdf";
-import { formatoCantidad, formatoDia, formatoFecha, formatoNit, formatoSalida } from "./formato";
+import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoSalida } from "./formato";
 
 export interface FilaKardexSalida {
   linea: LineaSalida;
@@ -35,6 +35,7 @@ export function datosSalida(s: Salida): [string, string][] {
   if (s.cliente.direccion) datos.push(["Dirección", s.cliente.direccion]);
   if (s.cliente.telefono) datos.push(["Teléfono", s.cliente.telefono]);
   datos.push(["Registrado", `${formatoFecha(s.creadoEn)} · ${s.registradoPor.nombre}`]);
+  if (s.factura !== undefined) datos.push(["Factura", s.factura ? formatoFactura(s.factura) : "Sin factura"]);
   if (s.observaciones) datos.push(["Observaciones", s.observaciones]);
   return datos;
 }

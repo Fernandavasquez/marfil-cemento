@@ -25,6 +25,8 @@ const crearManager = (stockInicial: number) => {
     execute,
   };
   const manager = {
+    // Ningún mes cerrado.
+    query: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
     createQueryBuilder: () => qb,
     findOneBy: vi.fn(async () => ({ id: 'p1', nombre: 'Cemento UGC', stock })),
     findOne: vi.fn(async () => ({ id: 'p1', nombre: 'Cemento UGC', stock })),

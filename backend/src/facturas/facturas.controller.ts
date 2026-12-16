@@ -32,6 +32,13 @@ export class FacturasController {
     return this.facturasService.resumenClientes(filtro);
   }
 
+  /** Ventas por mes y lo más vendido, para las gráficas del inicio (va antes de ':id'). */
+  @Get('estadisticas')
+  @Can(FacturaPolicy, 'ver')
+  estadisticas() {
+    return this.facturasService.estadisticas();
+  }
+
   @Get(':id')
   @Can(FacturaPolicy, 'ver')
   findOne(@Param('id', ParseUUIDPipe) id: string) {

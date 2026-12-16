@@ -7,11 +7,13 @@ import type { Reporte } from "@/lib/exportar";
 import { formatoDia, formatoFactura, formatoNit, formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { AnularCobroDialogo, RegistrarCobroDialogo, type FacturaACobrar } from "./cobro-dialogo";
 import { ComboBuscar } from "./combo-buscar";
+import { EstadoCuentaVista } from "./estado-cuenta-vista";
 import { ExportarBoton } from "./exportar-boton";
 import { useUsuario } from "./sesion";
 
 const sumar = (montos: number[]) => montos.reduce((c, m) => c + Math.round(m * 100), 0) / 100;
 const primeroDelMes = () => `${hoyLocal().slice(0, 8)}01`;
+const primeroDelAnio = () => `${hoyLocal().slice(0, 4)}-01-01`;
 
 /** Se arma solo en el navegador, con la sesión cargada: las fechas toman el día de hoy. */
 export function CobrosPanel() {
@@ -35,6 +37,12 @@ function Contenido() {
   const [clienteId, setClienteId] = useState("");
   const [estado, setEstado] = useState<EstadoCobro | "">("");
   const [cobros, setCobros] = useState<Cobro[] | null>(null);
+
+  // Estado de cuenta
+  const [ecCliente, setEcCliente] = useState("");
+  const [ecDesde, setEcDesde] = useState(primeroDelAnio);
+  const [ecHasta, setEcHasta] = useState(hoyLocal);
+  const [viendoEc, setViendoEc] = useState<{ clienteId: string; desde: string; hasta: string } | null>(null);
 
   const [cobrando, setCobrando] = useState<FacturaACobrar | null>(null);
   const [anulando, setAnulando] = useState<Cobro | null>(null);
@@ -107,6 +115,7 @@ function Contenido() {
           }}
         />
       )}
+      {viendoEc && <EstadoCuentaVista {...viendoEc} onCerrar={() => setViendoEc(null)} />}
       {anulando && (
         <AnularCobroDialogo
           cobro={anulando}
@@ -129,6 +138,40 @@ function Contenido() {
 
       {exito && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-2 text-sm text-green-800">{exito}</p>}
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700">{error}</p>}
+
+      <section className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+        <div className="w-full">
+          <h2 className="text-lg font-semibold">Estado de cuenta</h2>
+          <p className="text-xs text-stone-500">Lo facturado, lo pagado y el saldo de un cliente en un periodo, listo para imprimir o enviarle en PDF.</p>
+        </div>
+        <div className={`${etiqueta} min-w-64 flex-1`}>
+          Cliente
+          <ComboBuscar
+            ariaLabel="Cliente del estado de cuenta"
+            placeholder="Escribe el nombre o NIT"
+            valor={ecCliente}
+            onCambiar={setEcCliente}
+            opciones={clientes.map((c) => ({ valor: c.id, texto: c.nombre, detalle: formatoNit(c.nit), buscarTambien: c.nit }))}
+            className={input}
+          />
+        </div>
+        <label className={etiqueta}>
+          Desde
+          <input type="date" value={ecDesde} max={ecHasta} onChange={(e) => setEcDesde(e.target.value)} className={input} />
+        </label>
+        <label className={etiqueta}>
+          Hasta
+          <input type="date" value={ecHasta} min={ecDesde} max={hoyLocal()} onChange={(e) => setEcHasta(e.target.value)} className={input} />
+        </label>
+        <button
+          type="button"
+          disabled={!ecCliente || !ecDesde || !ecHasta}
+          onClick={() => setViendoEc({ clienteId: ecCliente, desde: ecDesde, hasta: ecHasta })}
+          className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
+        >
+          Ver estado de cuenta
+        </button>
+      </section>
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-3">
@@ -171,6 +214,7 @@ function Contenido() {
                     abierto={abiertos.has(c.cliente.id)}
                     onAlternar={() => alternar(c.cliente.id)}
                     onCobrar={puedeCobrar ? (f) => setCobrando({ ...f, clienteNombre: c.cliente.nombre }) : undefined}
+                    onEstadoCuenta={() => setViendoEc({ clienteId: c.cliente.id, desde: c.facturas[0]?.fecha.slice(0, 8) + "01", hasta: cuentas.corte })}
                   />
                 ))
               )}
@@ -318,11 +362,13 @@ function FilaCliente({
   abierto,
   onAlternar,
   onCobrar,
+  onEstadoCuenta,
 }: {
   cuenta: CuentaCliente;
   abierto: boolean;
   onAlternar: () => void;
   onCobrar?: (f: CuentaCliente["facturas"][number]) => void;
+  onEstadoCuenta: () => void;
 }) {
   return (
     <Fragment>
@@ -386,6 +432,9 @@ function FilaCliente({
                 ))}
               </tbody>
             </table>
+            <button type="button" onClick={onEstadoCuenta} className="mt-2 text-xs font-medium text-stone-700 underline hover:text-stone-900">
+              Ver estado de cuenta de {c.cliente.nombre}
+            </button>
           </td>
         </tr>
       )}

@@ -5,7 +5,7 @@ import { cobrosApi, type Cobro, type Factura } from "@/lib/api";
 import { textoForma } from "@/lib/cobros";
 import { EMPRESA } from "@/lib/empresa";
 import { descargarFacturaExcel, descargarFacturaPdf } from "@/lib/factura-pdf";
-import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoPrecio, formatoQuetzales } from "@/lib/formato";
+import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "@/lib/formato";
 import { quetzalesEnLetras } from "@/lib/numero-letras";
 import { LogoEmpresa } from "./logo-empresa";
 
@@ -68,7 +68,7 @@ export function FacturaVista({
         if (e.target === e.currentTarget) onCerrar();
       }}
       aria-label={`Factura ${formatoFactura(f)}`}
-      className="factura-dialogo m-auto max-h-[95vh] w-[calc(100%-2rem)] max-w-3xl rounded-xl border border-stone-200 bg-stone-100 p-0 text-stone-900 shadow-xl backdrop:bg-stone-900/50"
+      className="factura-dialogo m-auto max-h-[95vh] w-[calc(100%-1rem)] sm:w-[calc(100%-2rem)] max-w-3xl rounded-xl border border-stone-200 bg-stone-100 p-0 text-stone-900 shadow-xl backdrop:bg-stone-900/50"
     >
       <div className="no-imprimir sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-4 py-3">
         <span className="mr-auto text-sm font-medium">Factura {formatoFactura(f)}</span>
@@ -78,14 +78,14 @@ export function FacturaVista({
             {acciones}
           </div>
         )}
-        <button type="button" onClick={() => window.print()} className={boton}>
+        <button type="button" onClick={() => window.print()} className={`${boton} max-sm:hidden`}>
           Imprimir
         </button>
         <button type="button" onClick={() => descargar("pdf")} disabled={!!generando} className={boton}>
-          {generando === "pdf" ? "Generando…" : "Descargar PDF"}
+          {generando === "pdf" ? "Generando…" : <><span className="max-sm:hidden">Descargar </span>PDF</>}
         </button>
         <button type="button" onClick={() => descargar("excel")} disabled={!!generando} className={boton}>
-          {generando === "excel" ? "Generando…" : "Descargar Excel"}
+          {generando === "excel" ? "Generando…" : <><span className="max-sm:hidden">Descargar </span>Excel</>}
         </button>
         <button type="button" onClick={onCerrar} className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700">
           Cerrar
@@ -93,7 +93,7 @@ export function FacturaVista({
         {error && <p role="alert" className="w-full text-xs text-red-600">{error}</p>}
       </div>
 
-      <article id="factura-imprimible" className="relative m-4 overflow-hidden rounded-lg bg-white p-8 shadow-sm">
+      <article id="factura-imprimible" className="relative m-2 sm:m-4 overflow-hidden rounded-lg bg-white p-4 sm:p-8 shadow-sm">
         {anulada && (
           <div aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center">
             <span className="-rotate-[25deg] rounded-lg border-8 border-red-500/40 px-6 text-7xl font-black tracking-widest text-red-500/40">ANULADA</span>
@@ -101,14 +101,14 @@ export function FacturaVista({
         )}
         <header className="flex flex-wrap items-start justify-between gap-6 border-b border-stone-200 pb-5">
           <div className="flex items-center gap-4">
-            <LogoEmpresa className="h-16 w-auto" />
+            <LogoEmpresa className="h-12 w-auto sm:h-16" />
             <div>
               <div className="text-xl font-bold">{EMPRESA}</div>
               <div className="text-xs text-stone-500">Cemento y materiales de construcción</div>
             </div>
           </div>
-          <div className="text-right">
-            <div className="text-2xl font-bold tracking-wide">FACTURA</div>
+          <div className="sm:text-right">
+            <div className="text-xl font-bold tracking-wide sm:text-2xl">FACTURA</div>
             <div className="font-mono text-base font-semibold">
               {f.serie && <>Serie {f.serie} · </>}N.º {f.numero}
             </div>
@@ -170,6 +170,11 @@ export function FacturaVista({
         {f.observaciones && (
           <p className="mt-2 text-sm">
             <span className="font-semibold">Observaciones:</span> {f.observaciones}
+          </p>
+        )}
+        {!!f.salidas?.length && (
+          <p className="mt-2 text-sm">
+            <span className="font-semibold">Salidas de bodega:</span> {f.salidas.map((s) => formatoSalida(s.numero)).join(", ")}
           </p>
         )}
         {anulada && (

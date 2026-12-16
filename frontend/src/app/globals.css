@@ -38,3 +38,26 @@
     display: none !important;
   }
 }
+
+/*
+ * Celulares y tabletas: letra de 16px en los campos (así el celular no hace zoom
+ * al tocarlos) y campos de al menos 44px de alto, fáciles de tocar con el dedo.
+ */
+@media (max-width: 639px) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  select {
+    min-height: 44px;
+  }
+  input[type="checkbox"],
+  input[type="radio"] {
+    width: 20px;
+    height: 20px;
+  }
+}

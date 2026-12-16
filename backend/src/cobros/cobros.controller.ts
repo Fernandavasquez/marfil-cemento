@@ -6,7 +6,7 @@ import { CobroPolicy } from './cobro.policy.js';
 import { CobrosService } from './cobros.service.js';
 import { AnularCobroDto } from './dto/anular-cobro.dto.js';
 import { CreateCobroDto } from './dto/create-cobro.dto.js';
-import { FiltroCobrosDto, FiltroCuentasDto } from './dto/filtro-cobros.dto.js';
+import { FiltroCobrosDto, FiltroCuentasDto, FiltroEstadoCuentaDto } from './dto/filtro-cobros.dto.js';
 
 @Controller('cobros')
 export class CobrosController {
@@ -29,6 +29,13 @@ export class CobrosController {
   @Can(CobroPolicy, 'ver')
   cuentasPorCobrar(@Query() filtro: FiltroCuentasDto) {
     return this.cobrosService.cuentasPorCobrar(filtro);
+  }
+
+  /** Estado de cuenta de un cliente en un periodo (va antes de ':id'). */
+  @Get('estado-cuenta')
+  @Can(CobroPolicy, 'ver')
+  estadoCuenta(@Query() filtro: FiltroEstadoCuentaDto) {
+    return this.cobrosService.estadoCuenta(filtro);
   }
 
   @Get(':id')

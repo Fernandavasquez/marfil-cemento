@@ -38,6 +38,9 @@ export class Salida {
   @Column({ type: 'varchar', length: 300, nullable: true })
   observaciones: string | null;
 
+  /** Factura vigente que la cobra (no es columna: la agrega el servicio). */
+  factura?: { id: string; serie: string; numero: string } | null;
+
   @ManyToOne(() => Usuario, { nullable: false, eager: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'registrado_por_id' })
   registradoPor: Usuario;

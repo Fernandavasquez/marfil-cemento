@@ -29,7 +29,7 @@ export interface Reporte<T, P = T> {
   titulo: string;
   /** Nombre del archivo sin extensión. */
   archivo: string;
-  /** Filtros aplicados, p. ej. ["Estado: Pendientes"]. */
+  /** Filtros aplicados, p. ej. ["Estado: Por recoger"]. */
   filtros?: string[];
   /** Datos del documento en el encabezado del Excel, uno por línea (p. ej. ["Pago", "Abasto"]). */
   datos?: [string, string][];

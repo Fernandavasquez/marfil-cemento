@@ -153,7 +153,7 @@ export function NotasEntradaPanel() {
       setBancoId("");
       setCuenta("");
       setError(null);
-      setExito(`Pedido ${numeroPedido} registrado como pendiente.`);
+      setExito(`Pedido ${numeroPedido} registrado: queda por recoger hasta que se libere.`);
       await recargar();
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al guardar");

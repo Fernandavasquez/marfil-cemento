@@ -104,7 +104,7 @@ export function InicioPanel() {
   // Lo que necesita atención, según lo que cada rol puede resolver.
   const avisos: { texto: string; detalle: string; href: string; tono: "rojo" | "ambar" | "azul" }[] = [];
   if (rol === "admin" && pendientes.length) {
-    avisos.push({ texto: `${pendientes.length} pedido${pendientes.length === 1 ? "" : "s"} por liberar`, detalle: "Cuando el piloto lo recoja, libéralo para sumarlo a la existencia.", href: "/liberar-pedidos", tono: "ambar" });
+    avisos.push({ texto: `${pendientes.length} pedido${pendientes.length === 1 ? "" : "s"} por recoger`, detalle: "Cuando el piloto lo recoja, libéralo en Liberar pedidos para sumarlo a la existencia.", href: "/liberar-pedidos", tono: "ambar" });
   }
   if ((rol === "admin" || rol === "secretaria" || rol === "caja") && porFacturar.length) {
     avisos.push({ texto: `${porFacturar.length} pedido${porFacturar.length === 1 ? "" : "s"} sin factura de Cementos Progreso`, detalle: formatoQuetzales(sumar(porFacturar.map((n) => n.total))), href: "/facturacion", tono: "azul" });
@@ -181,7 +181,7 @@ export function InicioPanel() {
             {notas && (
               <Cifra
                 href={rol === "admin" ? "/liberar-pedidos" : "/inventario-notas"}
-                titulo="Pedidos por liberar"
+                titulo="Pedidos por recoger"
                 valor={formatoCantidad(pendientes.length)}
                 detalle={formatoQuetzales(sumar(pendientes.map((n) => n.total)))}
                 color="border-l-amber-500"
@@ -329,7 +329,7 @@ export function InicioPanel() {
                         <div className="text-right">
                           <div className="font-semibold tabular-nums">{formatoQuetzales(n.total)}</div>
                           <div className="text-xs text-stone-500">
-                            {n.estado === "pendiente" ? "Pendiente" : n.facturadoEn ? "Facturado" : "Por facturar"}
+                            {n.estado === "pendiente" ? "Por recoger" : n.facturadoEn ? "Facturado" : "Por facturar"}
                           </div>
                         </div>
                       </li>

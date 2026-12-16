@@ -15,12 +15,12 @@ import { NotasListaCompacta } from "./notas-lista-compacta";
 import { reporteNotas } from "@/lib/reportes";
 
 type Todos = "todos";
-/** Pendiente → Liberado (por facturar) → Facturado. */
+/** Por recoger → Liberado (por facturar) → Facturado. */
 type Etapa = "pendiente" | "por_facturar" | "facturado";
 
 const ESTADOS: { valor: Etapa | Todos; texto: string }[] = [
   { valor: "todos", texto: "Todos los estados" },
-  { valor: "pendiente", texto: "Pendientes" },
+  { valor: "pendiente", texto: "Por recoger" },
   { valor: "por_facturar", texto: "Liberados por facturar" },
   { valor: "facturado", texto: "Facturados" },
 ];
@@ -91,10 +91,10 @@ export function InventarioNotasPanel() {
   return (
     <div className="flex flex-col gap-6">
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {tarjeta("Pedidos", notas.length.toLocaleString("es-GT"), `${pendientes.length} pendientes · ${porFacturar} por facturar · ${facturados} facturados`)}
+        {tarjeta("Pedidos", notas.length.toLocaleString("es-GT"), `${pendientes.length} por recoger · ${porFacturar} por facturar · ${facturados} facturados`)}
         {tarjeta("Cantidad", sacos.toLocaleString("es-GT"), "unidades en los pedidos")}
         {tarjeta("Monto total", formatoQuetzales(total))}
-        {tarjeta("Pendiente de recoger", formatoQuetzales(totalPendiente))}
+        {tarjeta("Por recoger", formatoQuetzales(totalPendiente))}
       </section>
 
       <section className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">

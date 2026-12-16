@@ -21,7 +21,7 @@ import type { Reporte } from "./exportar";
 import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
 
 export const textoEstadoNota = (n: NotaEntrada) =>
-  n.facturadoEn ? "Facturado" : n.estado === "liberado" ? "Liberado" : "Pendiente";
+  n.facturadoEn ? "Facturado" : n.estado === "liberado" ? "Liberado" : "Por recoger";
 
 /** Una fila de Excel por cada materia prima del pedido, para poder sumar y filtrar. */
 interface FilaLinea {
@@ -92,7 +92,7 @@ export function reporteNotas(
               ? `Facturado\n${n.facturaNumero ?? ""}${n.facturaFecha ? `\n${formatoDia(n.facturaFecha)}` : ""}`
               : n.liberadoEn
                 ? `Liberado\n${formatoFecha(n.liberadoEn)}`
-                : "Pendiente",
+                : "Por recoger",
         },
       ],
     },

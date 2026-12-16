@@ -6,7 +6,7 @@ export default function NotasEntradaPage() {
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Notas de entrada</h1>
         <p className="text-sm text-stone-600">
-          Registra los pedidos hechos a Cementos Progreso. Quedan pendientes hasta que se liberan.
+          Registra los pedidos hechos a Cementos Progreso. Quedan «por recoger» hasta que el piloto los trae y se liberan.
         </p>
       </header>
       <NotasEntradaPanel />

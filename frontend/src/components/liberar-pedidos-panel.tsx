@@ -16,7 +16,7 @@ import { NotasListaCompacta } from "./notas-lista-compacta";
 import { reporteNotas } from "@/lib/reportes";
 
 const VISTAS: { valor: EstadoNotaEntrada; texto: string }[] = [
-  { valor: "pendiente", texto: "Pendientes" },
+  { valor: "pendiente", texto: "Por recoger" },
   { valor: "liberado", texto: "Liberados" },
 ];
 
@@ -177,7 +177,7 @@ export function LiberarPedidosPanel() {
             <ExportarBoton
               cantidad={notas.length}
               reporte={() =>
-                reporteNotas(notas, vista === "pendiente" ? "Pedidos pendientes de liberar" : "Pedidos liberados", vista === "pendiente" ? "pedidos-pendientes" : "pedidos-liberados", [
+                reporteNotas(notas, vista === "pendiente" ? "Pedidos por recoger" : "Pedidos liberados", vista === "pendiente" ? "pedidos-por-recoger" : "pedidos-liberados", [
                   ...(formaPago !== "todos" ? [`Forma de pago: ${textoFormaPago(formaPago)}`] : []),
                   ...(busqueda.trim() ? [`Pedido: ${busqueda.trim()}`] : []),
                 ])
@@ -199,9 +199,9 @@ export function LiberarPedidosPanel() {
         cargando={cargando}
         vacio={
           busqueda
-            ? `No hay pedidos ${vista === "pendiente" ? "pendientes" : "liberados"} con el número ${busqueda}.`
+            ? `No hay pedidos ${vista === "pendiente" ? "por recoger" : "liberados"} con el número ${busqueda}.`
             : vista === "pendiente"
-              ? "No hay pedidos pendientes de liberar."
+              ? "No hay pedidos por recoger."
               : "Aún no hay pedidos liberados."
         }
         acciones={

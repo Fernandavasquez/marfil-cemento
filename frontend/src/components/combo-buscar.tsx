@@ -161,6 +161,9 @@ export function ComboBuscar({
           role="listbox"
           // Evita que el clic en la lista quite el foco del campo antes de elegir.
           onMouseDown={(e) => e.preventDefault()}
+          // El combo suele ir dentro de un <label>: sin esto, el clic en una opción también
+          // "hace clic" en el campo y la lista se vuelve a abrir justo después de elegir.
+          onClick={(e) => e.preventDefault()}
           className="absolute z-30 mt-1 max-h-72 w-full overflow-auto rounded-md border border-stone-200 bg-white py-1 text-sm shadow-lg"
         >
           {filtradas.length === 0 ? (

@@ -1,17 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Factura } from "@/lib/api";
 import { EMPRESA } from "@/lib/empresa";
-import { descargarFacturaPdf } from "@/lib/factura-pdf";
+import { descargarFacturaExcel, descargarFacturaPdf } from "@/lib/factura-pdf";
 import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoPrecio, formatoQuetzales } from "@/lib/formato";
 import { quetzalesEnLetras } from "@/lib/numero-letras";
 import { LogoEmpresa } from "./logo-empresa";
 
-/** La factura con su formato, para ver, imprimir o descargar en PDF. */
-export function FacturaVista({ factura: f, onCerrar }: { factura: Factura; onCerrar: () => void }) {
+/** La factura con su formato, para ver, imprimir o descargar en PDF o Excel. */
+export function FacturaVista({
+  factura: f,
+  onCerrar,
+  acciones,
+}: {
+  factura: Factura;
+  onCerrar: () => void;
+  /** Botones de la factura (Anular). Al usarlos se cierra la vista. */
+  acciones?: ReactNode;
+}) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [generando, setGenerando] = useState(false);
+  const [generando, setGenerando] = useState<"pdf" | "excel" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const anulada = f.estado === "anulada";
 
@@ -20,15 +29,15 @@ export function FacturaVista({ factura: f, onCerrar }: { factura: Factura; onCer
     if (d && !d.open) d.showModal();
   }, []);
 
-  async function pdf() {
-    setGenerando(true);
+  async function descargar(tipo: "pdf" | "excel") {
+    setGenerando(tipo);
     setError(null);
     try {
-      await descargarFacturaPdf(f);
+      await (tipo === "pdf" ? descargarFacturaPdf(f) : descargarFacturaExcel(f));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "No se pudo generar el PDF");
+      setError(e instanceof Error ? e.message : "No se pudo descargar");
     } finally {
-      setGenerando(false);
+      setGenerando(null);
     }
   }
 
@@ -49,11 +58,20 @@ export function FacturaVista({ factura: f, onCerrar }: { factura: Factura; onCer
     >
       <div className="no-imprimir sticky top-0 z-10 flex flex-wrap items-center gap-2 border-b border-stone-200 bg-white px-4 py-3">
         <span className="mr-auto text-sm font-medium">Factura {formatoFactura(f)}</span>
+        {acciones && (
+          // Usar un botón de la factura cierra la vista: la lista se actualiza detrás.
+          <div className="flex items-center gap-3 border-r border-stone-200 pr-3" onClick={onCerrar}>
+            {acciones}
+          </div>
+        )}
         <button type="button" onClick={() => window.print()} className={boton}>
           Imprimir
         </button>
-        <button type="button" onClick={pdf} disabled={generando} className={boton}>
-          {generando ? "Generando…" : "Descargar PDF"}
+        <button type="button" onClick={() => descargar("pdf")} disabled={!!generando} className={boton}>
+          {generando === "pdf" ? "Generando…" : "Descargar PDF"}
+        </button>
+        <button type="button" onClick={() => descargar("excel")} disabled={!!generando} className={boton}>
+          {generando === "excel" ? "Generando…" : "Descargar Excel"}
         </button>
         <button type="button" onClick={onCerrar} className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700">
           Cerrar

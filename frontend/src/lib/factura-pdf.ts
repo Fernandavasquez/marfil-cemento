@@ -1,6 +1,7 @@
-/** PDF de una factura a cliente, tamaño carta vertical. */
-import type { Factura } from "./api";
+/** PDF y Excel de una factura a cliente. El PDF, tamaño carta vertical. */
+import type { Factura, LineaFactura } from "./api";
 import { cargarLogo, EMPRESA } from "./empresa";
+import { exportarExcel } from "./exportar";
 import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoPrecio, formatoQuetzales } from "./formato";
 import { quetzalesEnLetras } from "./numero-letras";
 
@@ -103,4 +104,39 @@ export async function descargarFacturaPdf(f: Factura) {
   doc.setTextColor(120);
   doc.text(`Registrada por ${f.registradoPor.nombre}`, margen, doc.internal.pageSize.getHeight() - 24);
   doc.save(`factura-${formatoFactura(f)}.pdf`);
+}
+
+/** Datos de la factura para el encabezado del Excel. */
+function datosFactura(f: Factura): [string, string][] {
+  const datos: [string, string][] = [
+    ["Factura", f.serie ? `Serie ${f.serie} · N.º ${f.numero}` : `N.º ${f.numero}`],
+    ["Fecha", formatoDia(f.fecha)],
+    ["Cliente", f.cliente.nombre],
+    ["NIT", formatoNit(f.cliente.nit)],
+  ];
+  if (f.cliente.direccion) datos.push(["Dirección", f.cliente.direccion]);
+  if (f.cliente.telefono) datos.push(["Teléfono", f.cliente.telefono]);
+  datos.push(["Estado", f.estado === "anulada" ? `ANULADA · ${f.motivoAnulacion ?? ""}` : "Vigente"]);
+  if (f.observaciones) datos.push(["Observaciones", f.observaciones]);
+  datos.push(["Total en letras", quetzalesEnLetras(f.total)]);
+  datos.push(["Registrada por", f.registradoPor.nombre]);
+  return datos;
+}
+
+export async function descargarFacturaExcel(f: Factura) {
+  await exportarExcel<LineaFactura, LineaFactura>({
+    titulo: `Factura ${formatoFactura(f)}`,
+    archivo: `factura-${formatoFactura(f)}`,
+    datos: datosFactura(f),
+    excel: {
+      filas: f.lineas,
+      columnas: [
+        { titulo: "Cantidad", valor: (l) => l.cantidad, tipo: "numero", ancho: 12, total: true },
+        { titulo: "Código", valor: (l) => l.producto.codigo, ancho: 10 },
+        { titulo: "Descripción", valor: (l) => l.producto.nombre, ancho: 32 },
+        { titulo: "Precio unitario", valor: (l) => l.precioUnitario, tipo: "precio", ancho: 16 },
+        { titulo: "Subtotal", valor: (l) => l.subtotal, tipo: "dinero", ancho: 16, total: true },
+      ],
+    },
+  });
 }

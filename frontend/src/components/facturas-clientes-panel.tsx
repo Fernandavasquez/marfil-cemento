@@ -15,7 +15,6 @@ import {
   formatoDia,
   formatoFactura,
   formatoNit,
-  formatoPrecio,
   formatoQuetzales,
   hoyLocal,
 } from "@/lib/formato";
@@ -202,7 +201,19 @@ function Contenido() {
 
   return (
     <div className="flex flex-col gap-8">
-      {viendo && <FacturaVista factura={viendo} onCerrar={() => setViendo(null)} />}
+      {viendo && (
+        <FacturaVista
+          factura={viendo}
+          onCerrar={() => setViendo(null)}
+          acciones={
+            puedeAnular && viendo.estado === "vigente" ? (
+              <button type="button" onClick={() => setAnulando(viendo)} className="text-xs text-red-600 hover:underline">
+                Anular
+              </button>
+            ) : undefined
+          }
+        />
+      )}
       {anulando && (
         <AnularDialogo
           factura={anulando}
@@ -395,16 +406,14 @@ function Contenido() {
                 facturas.map((f) => {
                   const anulada = f.estado === "anulada";
                   return (
-                    <tr key={f.id} className={`border-b border-stone-100 align-top last:border-0 ${anulada ? "text-stone-400" : ""}`}>
+                    <tr
+                      key={f.id}
+                      onClick={() => setViendo(f)}
+                      title="Ver la factura"
+                      className={`cursor-pointer border-b border-stone-100 last:border-0 hover:bg-amber-50/60 ${anulada ? "text-stone-400" : ""}`}
+                    >
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => setViendo(f)}
-                          title="Ver la factura"
-                          className={`font-mono font-medium hover:underline ${anulada ? "line-through" : ""}`}
-                        >
-                          {formatoFactura(f)}
-                        </button>
+                        <div className={`font-mono font-medium ${anulada ? "line-through" : ""}`}>{formatoFactura(f)}</div>
                         <div className="text-xs text-stone-500">{formatoDia(f.fecha)}</div>
                       </td>
                       <td className="px-4 py-3">
@@ -412,39 +421,37 @@ function Contenido() {
                         <div className="text-xs text-stone-500">NIT {formatoNit(f.cliente.nit)}</div>
                       </td>
                       <td className="px-4 py-3">
-                        <ul className="flex flex-col gap-0.5">
-                          {f.lineas.map((l) => (
-                            <li key={l.id}>
-                              <span className="font-medium tabular-nums">{formatoCantidad(l.cantidad)}</span> · {l.producto.nombre}{" "}
-                              <span className="text-xs text-stone-500">× {formatoPrecio(l.precioUnitario)}</span>
-                            </li>
-                          ))}
-                        </ul>
-                        {f.observaciones && <div className="mt-1 text-xs text-stone-500">{f.observaciones}</div>}
+                        <div className="font-medium">
+                          {f.lineas[0] ? (f.lineas.length > 1 ? `${f.lineas[0].producto.nombre} y ${f.lineas.length - 1} más` : f.lineas[0].producto.nombre) : "—"}
+                        </div>
+                        <div className="text-xs text-stone-500">{formatoCantidad(f.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades</div>
                       </td>
                       <td className={`px-4 py-3 text-right font-semibold tabular-nums whitespace-nowrap ${anulada ? "line-through" : ""}`}>
                         {formatoQuetzales(f.total)}
                       </td>
                       <td className="px-4 py-3">
                         {anulada ? (
-                          <>
-                            <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-600">Anulada</span>
-                            {f.motivoAnulacion && <div className="mt-1 max-w-48 text-xs">{f.motivoAnulacion}</div>}
-                          </>
+                          <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-600">Anulada</span>
                         ) : (
                           <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Vigente</span>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="flex justify-end gap-3">
-                          <button onClick={() => setViendo(f)} className="text-xs font-medium text-stone-800 hover:underline">
-                            Ver
-                          </button>
+                      {/* Los botones de la fila no abren la factura. */}
+                      <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
+                        <div className="flex items-center justify-end gap-3">
                           {puedeAnular && !anulada && (
-                            <button onClick={() => setAnulando(f)} className="text-xs text-red-600 hover:underline">
+                            <button type="button" onClick={() => setAnulando(f)} className="text-xs text-red-600 hover:underline">
                               Anular
                             </button>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => setViendo(f)}
+                            aria-label={`Ver la factura ${formatoFactura(f)}`}
+                            className="rounded-md border border-stone-300 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 hover:bg-stone-100"
+                          >
+                            Ver
+                          </button>
                         </div>
                       </td>
                     </tr>

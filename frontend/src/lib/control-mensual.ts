@@ -2,9 +2,9 @@
  * Filas, nombres y exportación del control mensual de inventario, con el mismo
  * orden y colores que la hoja de control que se usaba en Excel.
  */
-import type { ControlMensual, FilaControl, ProductoControl } from "./api";
+import type { ControlMensual, FilaControl, FuenteCosto, ProductoControl } from "./api";
 import { cargarLogo, EMPRESA } from "./empresa";
-import { formatoDia } from "./formato";
+import { formatoDia, formatoPrecio, formatoQuetzales } from "./formato";
 
 const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
 
@@ -35,6 +35,34 @@ export const CONCEPTOS: Concepto[] = [
   { clave: "restanteAnterior", titulo: () => "Restante del mes anterior", fondo: "FF0000", fuerte: true, ayuda: "Pendiente de facturación con que cerró el mes anterior" },
   { clave: "pendiente", titulo: () => "Pendiente de facturación", fondo: "FFFFFF", ayuda: "Restante del mes anterior − por sacar" },
 ];
+
+/** Colores de las categorías en la valorización, en el orden de la hoja (se repiten si hay más). */
+const COLORES_CATEGORIA = ["A9D08E", "F4B084", "9BC2E6", "D9D9D9", "C6E0B4", "BFBFBF", "FFE699", "D9E1F2"];
+export const colorCategoria = (i: number) => COLORES_CATEGORIA[i % COLORES_CATEGORIA.length]!;
+
+export const TEXTO_FUENTE: Record<FuenteCosto, string> = {
+  "compras-mes": "Promedio de lo comprado en el mes",
+  "compras-anteriores": "Sin compras en el mes: promedio de las compras anteriores",
+  "precio-compra": "Nunca se ha comprado: precio de compra de la ficha",
+  "sin-costo": "Sin compras ni precio de compra: no se puede valorizar",
+};
+
+/** Marca corta junto al costo cuando no sale de las compras del mes. */
+export const MARCA_FUENTE: Record<FuenteCosto, string> = {
+  "compras-mes": "",
+  "compras-anteriores": "¹",
+  "precio-compra": "²",
+  "sin-costo": "",
+};
+
+export const REGLA_COSTO =
+  "Costo promedio provisional: lo pagado en los pedidos liberados del mes ÷ las unidades compradas. " +
+  "Si no hubo compras en el mes, el promedio de las compras anteriores; si nunca se compró, el precio de compra de la ficha.";
+
+/** Una fila por materia prima, con el color de su categoría. */
+export function filasValorizacion(c: ControlMensual) {
+  return c.categorias.flatMap((cat, i) => cat.productos.map((p) => ({ categoria: cat.nombre, color: colorCategoria(i), p })));
+}
 
 /** Las filas que se muestran: "Ajustes del mes" solo si hubo alguno. */
 export const conceptosVisibles = (c: ControlMensual) => {
@@ -140,6 +168,48 @@ export async function exportarControlExcel(c: ControlMensual) {
   }
   for (let col = 2; col <= maxColumnas; col++) hoja.getColumn(col).width = 13;
 
+  // Segunda hoja: valorización en Q.
+  const val = libro.addWorksheet("Valorización", { pageSetup: { orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } });
+  val.getCell(1, 1).value = `Valorización de ${nombreMes(c.mes)}`;
+  val.getCell(1, 1).font = { bold: true, size: 12 };
+  val.getCell(2, 1).value = REGLA_COSTO;
+  val.getCell(2, 1).font = { size: 9, color: { argb: "FF6B6B6B" } };
+  const titulosVal = ["Materia prima", "Inventario final", "Costo", "Valor inventario final", "Pendiente de facturación", "Valor pendiente", "Origen del costo"];
+  const anchos = [30, 14, 12, 18, 14, 18, 44];
+  titulosVal.forEach((t, i) => {
+    const celda = val.getCell(4, i + 1);
+    celda.value = t;
+    celda.font = { bold: true, color: { argb: "FFFFFFFF" } };
+    celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FF292524" } };
+    celda.alignment = { wrapText: true, vertical: "middle", horizontal: i === 0 || i === 6 ? "left" : "right" };
+    celda.border = bordes;
+    val.getColumn(i + 1).width = anchos[i];
+  });
+  let filaVal = 5;
+  for (const { color, p } of filasValorizacion(c)) {
+    const valores = [p.nombre, p.final, p.costo, p.valorFinal, p.pendiente, p.valorPendiente, TEXTO_FUENTE[p.fuenteCosto]];
+    const formatos = [undefined, "#,##0", '"Q"#,##0.00##', '"Q"#,##0.00', "#,##0", '"Q"#,##0.00', undefined];
+    valores.forEach((v, i) => {
+      const celda = val.getCell(filaVal, i + 1);
+      celda.value = v;
+      if (formatos[i]) celda.numFmt = formatos[i]!;
+      celda.fill = { type: "pattern", pattern: "solid", fgColor: { argb: `FF${color}` } };
+      celda.border = bordes;
+      if (i === 6) celda.font = { size: 9, color: { argb: "FF555555" } };
+    });
+    filaVal++;
+  }
+  const totalVal = val.getRow(filaVal);
+  totalVal.getCell(1).value = "TOTAL";
+  totalVal.getCell(4).value = c.valorFinal;
+  totalVal.getCell(4).numFmt = '"Q"#,##0.00';
+  totalVal.getCell(6).value = c.valorPendiente;
+  totalVal.getCell(6).numFmt = '"Q"#,##0.00';
+  totalVal.font = { bold: true };
+  totalVal.eachCell((celda) => {
+    celda.border = { top: { style: "medium" } };
+  });
+
   const datos = await libro.xlsx.writeBuffer();
   descargar(
     new Blob([datos], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }),
@@ -206,6 +276,49 @@ export async function exportarControlPdf(c: ControlMensual) {
     });
     y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 14;
   }
+
+  // Valorización en una página aparte.
+  doc.addPage();
+  doc.setFont("helvetica", "bold");
+  doc.setFontSize(12);
+  doc.text(`Valorización de ${nombreMes(c.mes)}`, margen, margen + 8);
+  doc.setFont("helvetica", "normal");
+  doc.setFontSize(8);
+  doc.setTextColor(110);
+  doc.text(doc.splitTextToSize(REGLA_COSTO, anchoPagina - margen * 2), margen, margen + 22);
+  doc.setTextColor(0);
+  const filasPdf = filasValorizacion(c);
+  autoTable(doc, {
+    startY: margen + 44,
+    margin: { left: margen, right: margen, bottom: 36 },
+    head: [
+      [
+        { content: "", styles: { fillColor: 255 } },
+        { content: "INVENTARIO FINAL", colSpan: 3, styles: { halign: "center" } },
+        { content: "PENDIENTE DE FACTURACIÓN", colSpan: 3, styles: { halign: "center" } },
+      ],
+      ["Materia prima", "Cantidad", "Costo", "Valor", "Cantidad", "Costo", "Valor"],
+    ],
+    body: filasPdf.map(({ p }) => {
+      const costo = p.costo === null ? "sin costo" : `${formatoPrecio(p.costo)}${MARCA_FUENTE[p.fuenteCosto]}`;
+      return [p.nombre, p.final.toLocaleString("es-GT"), costo, formatoQuetzales(p.valorFinal), p.pendiente.toLocaleString("es-GT"), costo, formatoQuetzales(p.valorPendiente)];
+    }),
+    foot: [["TOTAL", "", "", formatoQuetzales(c.valorFinal), "", "", formatoQuetzales(c.valorPendiente)]],
+    theme: "grid",
+    styles: { font: "helvetica", fontSize: 8, cellPadding: 3, lineColor: [156, 163, 175], lineWidth: 0.4, halign: "right" },
+    headStyles: { fillColor: [41, 37, 36], textColor: 255, fontStyle: "bold", halign: "right" },
+    footStyles: { fillColor: [245, 245, 244], textColor: 20, fontStyle: "bold" },
+    columnStyles: { 0: { halign: "left" } },
+    didParseCell: (d) => {
+      if (d.section === "body") d.cell.styles.fillColor = rgb(filasPdf[d.row.index]!.color);
+      if (d.section === "head" && d.row.index === 1 && d.column.index === 0) d.cell.styles.halign = "left";
+    },
+  });
+  const finalVal = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 12;
+  doc.setFontSize(7.5);
+  doc.setTextColor(110);
+  doc.text(`¹ ${TEXTO_FUENTE["compras-anteriores"]}.   ² ${TEXTO_FUENTE["precio-compra"]}.`, margen, finalVal);
+  doc.setTextColor(0);
 
   const paginas = doc.getNumberOfPages();
   for (let p = 1; p <= paginas; p++) {

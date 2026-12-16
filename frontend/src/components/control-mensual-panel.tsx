@@ -4,12 +4,16 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { controlMensualApi, type ControlMensual } from "@/lib/api";
 import {
   conceptosVisibles,
+  filasValorizacion,
+  MARCA_FUENTE,
+  REGLA_COSTO,
+  TEXTO_FUENTE,
   exportarControlExcel,
   exportarControlPdf,
   nombreCorto,
   nombreMes,
 } from "@/lib/control-mensual";
-import { hoyLocal } from "@/lib/formato";
+import { formatoPrecio, formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { ExportarBoton } from "./exportar-boton";
 import { useUsuario } from "./sesion";
 
@@ -163,7 +167,10 @@ function Contenido() {
           No hay materia prima registrada.
         </p>
       ) : (
-        <TablasControl control={control} />
+        <>
+          <TablasControl control={control} />
+          <ValorizacionControl control={control} />
+        </>
       )}
 
       {control && productos > 0 && (
@@ -466,5 +473,107 @@ function RestanteInicialDialogo({
         </div>
       </form>
     </dialog>
+  );
+}
+
+/**
+ * Valorización del mes, como la segunda hoja: inventario final y pendiente de
+ * facturación multiplicados por el costo por unidad, con sus totales en Q.
+ */
+export function ValorizacionControl({ control }: { control: ControlMensual }) {
+  const filas = filasValorizacion(control);
+  const sinCosto = filas.filter((f) => f.p.fuenteCosto === "sin-costo" && (f.p.final !== 0 || f.p.pendiente !== 0));
+  const marcas = new Set(filas.map((f) => f.p.fuenteCosto));
+  const celda = "border-r border-b border-stone-300 px-2 py-1 text-right";
+  const negativo = (v: number) => (v < 0 ? "text-red-700" : "");
+
+  return (
+    <section className="flex flex-col gap-3">
+      <div>
+        <h2 className="text-lg font-semibold">Valorización del mes</h2>
+        <p className="text-xs text-stone-500">{REGLA_COSTO}</p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="rounded-xl border border-stone-300 bg-white p-4 shadow-sm">
+          <div className="text-xs font-semibold tracking-wide text-stone-500 uppercase">Inventario final</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">{formatoQuetzales(control.valorFinal)}</div>
+          <div className="text-sm text-stone-600">lo que hay en bodega al cerrar el mes, a costo</div>
+        </div>
+        <div className="rounded-xl border border-stone-300 bg-white p-4 shadow-sm">
+          <div className="text-xs font-semibold tracking-wide text-stone-500 uppercase">Pendiente de facturación</div>
+          <div className="mt-1 text-2xl font-semibold tabular-nums">{formatoQuetzales(control.valorPendiente)}</div>
+          <div className="text-sm text-stone-600">lo pendiente de facturar, a costo</div>
+        </div>
+      </div>
+
+      {sinCosto.length > 0 && (
+        <p role="alert" className="rounded-md border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900">
+          Sin costo, no suman: {sinCosto.map((f) => f.p.nombre).join(", ")}. Registra un pedido o ponles precio de compra en Materia prima.
+        </p>
+      )}
+
+      <div className="overflow-x-auto rounded-xl border border-stone-300 bg-white shadow-sm">
+        <table className="w-full border-collapse text-sm tabular-nums">
+          <thead>
+            <tr className="bg-stone-800 text-white">
+              <th className="border-r border-stone-600 px-3 py-1.5" />
+              <th colSpan={3} className="border-r border-stone-600 px-3 py-1.5 text-center tracking-wide">INVENTARIO FINAL</th>
+              <th colSpan={3} className="px-3 py-1.5 text-center tracking-wide">PENDIENTE DE FACTURACIÓN</th>
+            </tr>
+            <tr className="bg-stone-100 text-xs text-stone-600">
+              <th className="border-r border-b border-stone-300 px-3 py-1.5 text-left">Materia prima</th>
+              <th className="border-r border-b border-stone-300 px-2 py-1.5 text-right">Cantidad</th>
+              <th className="border-r border-b border-stone-300 px-2 py-1.5 text-right">Costo</th>
+              <th className="border-r border-b border-stone-300 px-2 py-1.5 text-right">Valor</th>
+              <th className="border-r border-b border-stone-300 px-2 py-1.5 text-right">Cantidad</th>
+              <th className="border-r border-b border-stone-300 px-2 py-1.5 text-right">Costo</th>
+              <th className="border-b border-stone-300 px-2 py-1.5 text-right">Valor</th>
+            </tr>
+          </thead>
+          <tbody>
+            {filas.map(({ p, color }) => {
+              const costo =
+                p.costo === null ? (
+                  <span className="text-amber-700">sin costo</span>
+                ) : (
+                  <span title={TEXTO_FUENTE[p.fuenteCosto]}>
+                    {formatoPrecio(p.costo)}
+                    <sup className="text-stone-500">{MARCA_FUENTE[p.fuenteCosto]}</sup>
+                  </span>
+                );
+              return (
+                <tr key={p.id} style={{ backgroundColor: `#${color}` }}>
+                  <th scope="row" title={p.codigo} className="border-r border-b border-stone-300 px-3 py-1 text-left font-medium">
+                    {p.nombre}
+                  </th>
+                  <td className={`${celda} ${negativo(p.final)}`}>{p.final.toLocaleString("es-GT")}</td>
+                  <td className={celda}>{costo}</td>
+                  <td className={`${celda} ${negativo(p.valorFinal)}`}>{formatoQuetzales(p.valorFinal)}</td>
+                  <td className={`${celda} ${negativo(p.pendiente)}`}>{p.pendiente.toLocaleString("es-GT")}</td>
+                  <td className={celda}>{costo}</td>
+                  <td className={`border-b border-stone-300 px-2 py-1 text-right ${negativo(p.valorPendiente)}`}>{formatoQuetzales(p.valorPendiente)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+          <tfoot className="bg-white font-bold">
+            <tr>
+              <th scope="row" className="border-r border-stone-300 px-3 py-2 text-left">TOTAL</th>
+              <td colSpan={2} className="border-r border-stone-300" />
+              <td className="border-r border-stone-300 px-2 py-2 text-right text-base">{formatoQuetzales(control.valorFinal)}</td>
+              <td colSpan={2} className="border-r border-stone-300" />
+              <td className="px-2 py-2 text-right text-base">{formatoQuetzales(control.valorPendiente)}</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+      {(marcas.has("compras-anteriores") || marcas.has("precio-compra")) && (
+        <p className="text-xs text-stone-500">
+          {marcas.has("compras-anteriores") && <>¹ {TEXTO_FUENTE["compras-anteriores"]}. </>}
+          {marcas.has("precio-compra") && <>² {TEXTO_FUENTE["precio-compra"]}.</>}
+        </p>
+      )}
+    </section>
   );
 }

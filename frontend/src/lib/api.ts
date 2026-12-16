@@ -490,7 +490,17 @@ export interface ProductoControl extends FilaControl {
   unidad: string;
   /** El restante de este mes es el que fijó el administrador. */
   restanteFijado: boolean;
+  /** Costo por unidad con que se valoriza (null: sin costo). */
+  costo: number | null;
+  fuenteCosto: FuenteCosto;
+  /** Inventario final × costo, en Q. */
+  valorFinal: number;
+  /** Pendiente de facturación × costo, en Q. */
+  valorPendiente: number;
 }
+
+/** De dónde salió el costo: compras del mes, compras anteriores, precio de la ficha o ninguno. */
+export type FuenteCosto = "compras-mes" | "compras-anteriores" | "precio-compra" | "sin-costo";
 
 export interface ControlMensual {
   /** AAAA-MM */
@@ -498,6 +508,9 @@ export interface ControlMensual {
   desde: string;
   hasta: string;
   categorias: { id: string | null; nombre: string; productos: ProductoControl[] }[];
+  /** Totales de la valorización, en Q. */
+  valorFinal: number;
+  valorPendiente: number;
 }
 
 export interface PendienteInicial {

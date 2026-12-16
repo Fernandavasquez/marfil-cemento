@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
-import { calcularFila, finDeMes, restanteAnterior } from './calculo.js';
+import { calcularFila, costoPromedio, finDeMes, restanteAnterior, valorizar } from './calculo.js';
 import { ControlMensualPolicy } from './control-mensual.policy.js';
 import { ConsultaMesDto } from './dto/consulta-mes.dto.js';
 
@@ -83,5 +83,33 @@ describe('ConsultaMesDto y política', () => {
     expect(p.ver(null)).toBe(false);
     expect(p.configurar({ rol: RolUsuario.SECRETARIA } as Usuario)).toBe(false);
     expect(p.configurar({ rol: RolUsuario.ADMIN } as Usuario)).toBe(true);
+  });
+});
+
+describe('valorización (hoja de noviembre 2026)', () => {
+  it('cantidad × costo, a centavos, como la hoja', () => {
+    expect(valorizar(1541, 81.3792)).toBe(125405.35); // inventario final 5800E
+    expect(valorizar(571, 81.3792)).toBe(46467.52); // pendiente 5800E
+    expect(valorizar(12110, 4.2)).toBe(50862); // pendiente alambre
+    expect(valorizar(100, null)).toBe(0);
+  });
+
+  it('costo promedio: compras del mes, luego anteriores, luego precio de compra', () => {
+    const compras = [
+      { mes: '2026-10', cantidad: 100, importe: 7000 },
+      { mes: '2026-11', cantidad: 300, importe: 22000 },
+      { mes: '2026-11', cantidad: 100, importe: 8000 },
+    ];
+    // Ponderado del mes: 30,000 ÷ 400 = 75.
+    expect(costoPromedio('2026-11', compras, 50)).toEqual({ costo: 75, fuente: 'compras-mes' });
+    // Diciembre sin compras: todas las anteriores, 37,000 ÷ 500 = 74.
+    expect(costoPromedio('2026-12', compras, 50)).toEqual({ costo: 74, fuente: 'compras-anteriores' });
+    // Septiembre: aún no había compras.
+    expect(costoPromedio('2026-09', compras, 50)).toEqual({ costo: 50, fuente: 'precio-compra' });
+    expect(costoPromedio('2026-09', [], 0)).toEqual({ costo: null, fuente: 'sin-costo' });
+  });
+
+  it('redondea el costo a 4 decimales', () => {
+    expect(costoPromedio('2026-11', [{ mes: '2026-11', cantidad: 3, importe: 100 }], 0).costo).toBe(33.3333);
   });
 });

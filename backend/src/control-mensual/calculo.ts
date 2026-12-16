@@ -58,3 +58,44 @@ export function calcularFila(m: MovimientosProducto, facturado: number, restante
     pendiente: restante - (facturado - m.ventas),
   };
 }
+
+/** De dónde salió el costo por unidad de una materia prima. */
+export type FuenteCosto = 'compras-mes' | 'compras-anteriores' | 'precio-compra' | 'sin-costo';
+
+/** Compras de una materia prima en un mes: cantidad y lo que costaron en Q. */
+export interface CompraMes {
+  mes: string;
+  cantidad: number;
+  importe: number;
+}
+
+const a4 = (v: number) => Math.round(v * 10_000) / 10_000;
+
+/**
+ * Costo por unidad para valorizar el mes. REGLA PROVISIONAL (se cambia aquí):
+ * 1. Promedio ponderado de las compras liberadas en el mes (Q pagados ÷ unidades).
+ * 2. Si no hubo compras ese mes, el promedio de todas las compras anteriores.
+ * 3. Si nunca se ha comprado, el precio de compra de la ficha de la materia prima.
+ * 4. Si tampoco tiene precio de compra, no tiene costo.
+ */
+export function costoPromedio(
+  mes: string,
+  compras: CompraMes[],
+  precioCompra: number,
+): { costo: number | null; fuente: FuenteCosto } {
+  const promedio = (lista: CompraMes[]) => {
+    const unidades = lista.reduce((s, c) => s + c.cantidad, 0);
+    return unidades > 0 ? a4(lista.reduce((s, c) => s + c.importe, 0) / unidades) : null;
+  };
+  const delMes = promedio(compras.filter((c) => c.mes === mes));
+  if (delMes !== null) return { costo: delMes, fuente: 'compras-mes' };
+  const anteriores = promedio(compras.filter((c) => c.mes < mes));
+  if (anteriores !== null) return { costo: anteriores, fuente: 'compras-anteriores' };
+  if (precioCompra > 0) return { costo: precioCompra, fuente: 'precio-compra' };
+  return { costo: null, fuente: 'sin-costo' };
+}
+
+/** Cantidad × costo, redondeado a centavos (como cada fila de la hoja de valorización). */
+export function valorizar(cantidad: number, costo: number | null): number {
+  return costo === null ? 0 : Math.round(cantidad * costo * 100) / 100;
+}

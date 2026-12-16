@@ -4,7 +4,16 @@ import { In, Repository } from 'typeorm';
 import { hoyGuatemala } from '../common/fechas.js';
 import { Producto } from '../productos/entities/producto.entity.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
-import { calcularFila, finDeMes, restanteAnterior, type FilaControl } from './calculo.js';
+import {
+  calcularFila,
+  costoPromedio,
+  finDeMes,
+  restanteAnterior,
+  valorizar,
+  type CompraMes,
+  type FilaControl,
+  type FuenteCosto,
+} from './calculo.js';
 import type { GuardarPendientesDto } from './dto/guardar-pendientes.dto.js';
 import { PendienteInicial } from './entities/pendiente-inicial.entity.js';
 
@@ -15,6 +24,13 @@ export interface ProductoControl extends FilaControl {
   unidad: string;
   /** El restante de este mes es el que fijó el administrador. */
   restanteFijado: boolean;
+  /** Costo por unidad con que se valoriza (null: sin costo). */
+  costo: number | null;
+  fuenteCosto: FuenteCosto;
+  /** Inventario final × costo, en Q. */
+  valorFinal: number;
+  /** Pendiente de facturación × costo, en Q. */
+  valorPendiente: number;
 }
 
 export interface CategoriaControl {
@@ -28,6 +44,9 @@ export interface ControlMensual {
   desde: string;
   hasta: string;
   categorias: CategoriaControl[];
+  /** Totales de la valorización, en Q. */
+  valorFinal: number;
+  valorPendiente: number;
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -51,7 +70,7 @@ export class ControlMensualService {
     const hasta = finDeMes(mes);
     const q = this.productosRepo.manager;
 
-    const [productos, movimientos, facturadoMes, historia, iniciales] = await Promise.all([
+    const [productos, movimientos, facturadoMes, historia, iniciales, compras] = await Promise.all([
       this.productosRepo.find({ relations: { categoria: true }, loadEagerRelations: false, order: { codigo: 'ASC' } }),
       // Un ajuste con fecha del día 1 es el conteo de inicio de mes: cuenta como inicial.
       q.query(
@@ -82,7 +101,21 @@ export class ControlMensualService {
         [desde],
       ) as Promise<Record<string, unknown>[]>,
       this.pendientesRepo.find(),
+      // Lo comprado (pedidos liberados) cada mes hasta este, para el costo promedio.
+      q.query(
+        `SELECT l.producto_id, to_char(m.fecha, 'YYYY-MM') AS mes, SUM(l.cantidad) AS cantidad, SUM(l.subtotal) AS importe
+         FROM notas_entrada_lineas l
+         JOIN (SELECT DISTINCT nota_id, fecha FROM movimientos_inventario
+               WHERE tipo = 'compra' AND nota_id IS NOT NULL AND fecha <= $1) m ON m.nota_id = l.nota_id
+         GROUP BY l.producto_id, mes`,
+        [hasta],
+      ) as Promise<Record<string, unknown>[]>,
     ]);
+    const comprasPorProducto = new Map<string, CompraMes[]>();
+    for (const r of compras) {
+      const id = String(r.producto_id);
+      comprasPorProducto.set(id, [...(comprasPorProducto.get(id) ?? []), { mes: String(r.mes), cantidad: n(r.cantidad), importe: n(r.importe) }]);
+    }
 
     const movPorProducto = new Map(movimientos.map((r) => [String(r.producto_id), r]));
     const factPorProducto = new Map(facturadoMes.map((r) => [String(r.producto_id), n(r.facturado)]));
@@ -118,6 +151,7 @@ export class ControlMensualService {
           productos: [],
         });
       }
+      const { costo, fuente } = costoPromedio(mes, comprasPorProducto.get(p.id) ?? [], Number(p.precioCompra));
       categorias.get(clave)!.productos.push({
         id: p.id,
         codigo: p.codigo,
@@ -125,17 +159,20 @@ export class ControlMensualService {
         unidad: p.unidad,
         ...fila,
         restanteFijado: inicial?.mes === mes,
+        costo,
+        fuenteCosto: fuente,
+        valorFinal: valorizar(fila.final, costo),
+        valorPendiente: valorizar(fila.pendiente, costo),
       });
     }
 
-    return {
-      mes,
-      desde,
-      hasta,
-      categorias: [...categorias.values()]
-        .sort((a, b) => a.orden.localeCompare(b.orden))
-        .map(({ orden: _orden, ...c }) => c),
-    };
+    const lista = [...categorias.values()]
+      .sort((a, b) => a.orden.localeCompare(b.orden))
+      .map(({ orden: _orden, ...c }) => c);
+    // Totales en centavos para no acumular errores de coma flotante.
+    const sumar = (k: 'valorFinal' | 'valorPendiente') =>
+      lista.flatMap((c) => c.productos).reduce((s, p) => s + Math.round(p[k] * 100), 0) / 100;
+    return { mes, desde, hasta, categorias: lista, valorFinal: sumar('valorFinal'), valorPendiente: sumar('valorPendiente') };
   }
 
   /** Restantes iniciales fijados (para el formulario). */

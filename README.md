@@ -109,7 +109,7 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/facturas`       | Registrar factura: serie (opcional) y número sin repetir, fecha, cliente y materia prima con cantidad y precio; el total lo calcula el backend (admin, vendedor, caja) |
 | GET    | `/api/facturas/resumen-clientes` | Por cliente y materia prima: despachado (salidas) contra facturado (facturas vigentes) y lo que falta por facturar, en cantidad y en Q a precio de venta actual; filtros `desde`, `hasta`, `clienteId` (admin, secretaria, vendedor, caja) |
 | POST   | `/api/facturas/:id/anular` | Anular con motivo: se conserva pero ya no cuenta como facturado (admin) |
-| GET    | `/api/control-mensual?mes=AAAA-MM` | Control mensual por categoría: inventario inicial, compras, total, ventas reales, inventario final, facturado, por sacar, restante del mes anterior y pendiente de facturación (todos) |
+| GET    | `/api/control-mensual?mes=AAAA-MM` | Control mensual por categoría: inventario inicial, compras, total, ventas reales, inventario final, facturado, por sacar, restante del mes anterior y pendiente de facturación; y la valorización: inventario final y pendiente de facturación por su costo promedio (provisional: compras del mes, si no las anteriores, si no el precio de compra), con totales en Q (todos) |
 | GET    | `/api/control-mensual/pendientes-iniciales` | Restantes iniciales de facturación fijados (todos) |
 | PUT    | `/api/control-mensual/pendientes-iniciales` | Fijar o quitar el restante inicial de facturación desde un mes; luego se arrastra solo (admin) |
 | GET    | `/api/productos`      | Listar materia prima |

@@ -8,6 +8,7 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { AuthModule } from './auth/auth.module.js';
 import { CategoriasModule } from './categorias/categorias.module.js';
+import { UnidadesModule } from './unidades/unidades.module.js';
 import { BancosModule } from './bancos/bancos.module.js';
 import { ClientesModule } from './clientes/clientes.module.js';
 import { InventarioModule } from './inventario/inventario.module.js';
@@ -56,6 +57,7 @@ import { UsuariosModule } from './usuarios/usuarios.module.js';
     UsuariosModule,
     AuthModule,
     CategoriasModule,
+    UnidadesModule,
     BancosModule,
     ClientesModule,
     ProductosModule,

@@ -9,7 +9,9 @@ import {
 } from 'typeorm';
 import { Categoria } from '../../categorias/entities/categoria.entity.js';
 import { decimalTransformer } from '../../common/decimal.transformer.js';
+import { Unidad } from '../../unidades/entities/unidad.entity.js';
 
+/** Valores de la columna anterior "unidad" (antes de la tabla de unidades). */
 export enum UnidadMedida {
   SACO = 'saco',
   UNIDAD = 'unidad',
@@ -41,8 +43,17 @@ export class Producto {
   @JoinColumn({ name: 'categoria_id' })
   categoria: Categoria | null;
 
-  @Column({ type: 'enum', enum: UnidadMedida, default: UnidadMedida.UNIDAD })
-  unidad: UnidadMedida;
+  /** Unidad de medida (tabla de unidades). Admite null solo hasta pasar los registros anteriores. */
+  @ManyToOne(() => Unidad, { eager: true, nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'unidad_id' })
+  unidad: Unidad | null;
+
+  /**
+   * Columna anterior, de cuando las unidades eran una lista fija. Ya no se usa: se conserva
+   * (sin leerla) para no perder el dato al actualizar; al arrancar se pasa a unidad_id.
+   */
+  @Column({ name: 'unidad', type: 'enum', enum: UnidadMedida, default: UnidadMedida.UNIDAD, select: false })
+  unidadAnterior?: UnidadMedida;
 
   @Column({
     name: 'precio_compra',

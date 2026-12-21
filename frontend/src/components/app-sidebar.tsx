@@ -40,6 +40,12 @@ const OPCIONES: Opcion[] = [
     roles: ["admin", "secretaria"],
   },
   {
+    href: "/unidades",
+    texto: "Unidades de medida",
+    icono: icono("M3 17 17 3l4 4L7 21l-4-4ZM7 13l2 2M10 10l2 2M13 7l2 2"),
+    roles: ["admin", "secretaria"],
+  },
+  {
     href: "/bancos",
     texto: "Bancos",
     icono: icono("M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3l9-5Z"),

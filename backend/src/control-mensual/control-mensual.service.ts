@@ -157,7 +157,7 @@ export class ControlMensualService {
         id: p.id,
         codigo: p.codigo,
         nombre: p.nombre,
-        unidad: p.unidad,
+        unidad: p.unidad?.nombre ?? '',
         ...fila,
         restanteFijado: inicial?.mes === mes,
         costo,

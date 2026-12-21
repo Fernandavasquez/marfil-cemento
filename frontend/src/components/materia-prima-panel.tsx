@@ -5,11 +5,11 @@ import Link from "next/link";
 import {
   categoriasApi,
   productosApi,
-  UNIDADES,
+  unidadesApi,
   type Categoria,
   type DatosProducto,
   type Producto,
-  type UnidadMedida,
+  type Unidad,
 } from "@/lib/api";
 import { formatoQuetzales } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
@@ -23,7 +23,7 @@ import { useUsuario } from "./sesion";
 interface Formulario {
   nombre: string;
   categoriaId: string;
-  unidad: UnidadMedida;
+  unidadId: string;
   precioCompra: string;
   precioVenta: string;
   stockMinimo: string;
@@ -33,7 +33,7 @@ interface Formulario {
 const VACIO: Formulario = {
   nombre: "",
   categoriaId: "",
-  unidad: "saco",
+  unidadId: "",
   precioCompra: "",
   precioVenta: "",
   stockMinimo: "0",
@@ -43,7 +43,7 @@ const VACIO: Formulario = {
 const aFormulario = (p: Producto): Formulario => ({
   nombre: p.nombre,
   categoriaId: p.categoria?.id ?? "",
-  unidad: p.unidad,
+  unidadId: p.unidad?.id ?? "",
   precioCompra: p.precioCompra.toFixed(2),
   precioVenta: p.precioVenta.toFixed(2),
   stockMinimo: String(p.stockMinimo),
@@ -75,6 +75,7 @@ export function MateriaPrimaPanel() {
 
   const [productos, setProductos] = useState<Producto[]>([]);
   const [categorias, setCategorias] = useState<Categoria[]>([]);
+  const [unidades, setUnidades] = useState<Unidad[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
@@ -104,6 +105,12 @@ export function MateriaPrimaPanel() {
         if (activo) setCategorias(data);
       })
       .catch(() => undefined);
+    unidadesApi
+      .listar()
+      .then((data) => {
+        if (activo) setUnidades(data);
+      })
+      .catch(() => undefined);
     return () => {
       activo = false;
     };
@@ -131,6 +138,7 @@ export function MateriaPrimaPanel() {
   const categoriasFormulario = categorias.filter(
     (c) => c.activo || c.id === form.categoriaId,
   );
+  const unidadesFormulario = unidades.filter((u) => u.activo || u.id === form.unidadId);
 
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase();
@@ -163,7 +171,7 @@ export function MateriaPrimaPanel() {
     const datos: DatosProducto = {
       nombre: form.nombre.trim(),
       categoriaId: form.categoriaId,
-      unidad: form.unidad,
+      unidadId: form.unidadId,
       precioCompra: Number(form.precioCompra),
       precioVenta: Number(form.precioVenta),
       stockMinimo: Number(form.stockMinimo || 0),
@@ -285,11 +293,20 @@ export function MateriaPrimaPanel() {
                 </select>
               </label>
               <label className={etiqueta}>
-                Unidad de medida
-                <select value={form.unidad} onChange={(e) => cambiar("unidad", e.target.value as UnidadMedida)} className={input}>
-                  {UNIDADES.map((u) => (
-                    <option key={u.valor} value={u.valor}>
-                      {u.texto}
+                <span className="flex items-baseline justify-between">
+                  Unidad de medida
+                  <Link href="/unidades" className="font-normal text-stone-500 hover:underline">
+                    Administrar
+                  </Link>
+                </span>
+                <select value={form.unidadId} onChange={(e) => cambiar("unidadId", e.target.value)} required className={input}>
+                  <option value="" disabled>
+                    {unidades.length ? "Selecciona una unidad" : "Primero crea unidades"}
+                  </option>
+                  {unidadesFormulario.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.nombre}
+                      {u.activo ? "" : " (desactivada)"}
                     </option>
                   ))}
                 </select>
@@ -429,7 +446,7 @@ export function MateriaPrimaPanel() {
                       {!p.activo && <span className="ml-2 rounded bg-stone-200 px-1.5 py-0.5 text-xs text-stone-600">Desactivada</span>}
                     </td>
                     <td className="px-4 py-3">{p.categoria?.nombre ?? "—"}</td>
-                    <td className="px-4 py-3">{UNIDADES.find((u) => u.valor === p.unidad)?.texto ?? p.unidad}</td>
+                    <td className="px-4 py-3">{p.unidad?.nombre ?? "—"}</td>
                     <td className="px-4 py-3 text-right">{formatoQuetzales(p.precioCompra)}</td>
                     <td className="px-4 py-3 text-right">{formatoQuetzales(p.precioVenta)}</td>
                     <td className="px-4 py-3 text-right"><TextoGanancia costo={p.precioCompra} venta={p.precioVenta} /></td>

@@ -1,7 +1,6 @@
 /** Qué columnas lleva cada reporte exportado. */
 import {
   textoFormaPago,
-  UNIDADES,
   type Banco,
   type Cliente,
   type ClienteResumen,
@@ -16,6 +15,7 @@ import {
   type LineaNotaEntrada,
   type NotaEntrada,
   type Producto,
+  type Unidad,
 } from "./api";
 import type { Reporte } from "./exportar";
 import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
@@ -99,7 +99,6 @@ export function reporteNotas(
   };
 }
 
-const textoUnidad = (u: Producto["unidad"]) => UNIDADES.find((x) => x.valor === u)?.texto ?? u;
 
 export function reporteMateriaPrima(productos: Producto[], filtros: string[]): Reporte<Producto> {
   return {
@@ -112,7 +111,7 @@ export function reporteMateriaPrima(productos: Producto[], filtros: string[]): R
         { titulo: "Código", valor: (p) => p.codigo, ancho: 10 },
         { titulo: "Nombre", valor: (p) => p.nombre, ancho: 36 },
         { titulo: "Categoría", valor: (p) => p.categoria?.nombre ?? "Sin categoría", ancho: 14 },
-        { titulo: "Unidad", valor: (p) => textoUnidad(p.unidad), ancho: 16 },
+        { titulo: "Unidad", valor: (p) => p.unidad?.nombre ?? "", ancho: 16 },
         { titulo: "Precio costo", valor: (p) => p.precioCompra, tipo: "precio", ancho: 13 },
         { titulo: "Precio venta", valor: (p) => p.precioVenta, tipo: "precio", ancho: 13 },
         { titulo: "Ganancia", valor: (p) => Math.round((p.precioVenta - p.precioCompra) * 100) / 100, tipo: "dinero", ancho: 12 },
@@ -156,6 +155,22 @@ export function reporteCategorias(categorias: Categoria[]): Reporte<Categoria> {
         { titulo: "Descripción", valor: (c) => c.descripcion, ancho: 45 },
         { titulo: "Materia prima", valor: (c) => c.totalProductos, tipo: "numero", ancho: 14, total: true },
         { titulo: "Estado", valor: (c) => (c.activo ? "Activa" : "Desactivada"), ancho: 13 },
+      ],
+    },
+  };
+}
+
+export function reporteUnidades(unidades: Unidad[]): Reporte<Unidad> {
+  return {
+    titulo: "Unidades de medida",
+    archivo: "unidades-medida",
+    excel: {
+      filas: unidades,
+      columnas: [
+        { titulo: "Unidad", valor: (u) => u.nombre, ancho: 22 },
+        { titulo: "Plural", valor: (u) => u.plural, ancho: 22 },
+        { titulo: "Materia prima", valor: (u) => u.totalProductos, tipo: "numero", ancho: 14, total: true },
+        { titulo: "Estado", valor: (u) => (u.activo ? "Activa" : "Desactivada"), ancho: 13 },
       ],
     },
   };

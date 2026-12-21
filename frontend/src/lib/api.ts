@@ -1,7 +1,6 @@
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 
-export type UnidadMedida = "saco" | "unidad" | "m3" | "kg" | "tonelada";
 export type RolUsuario = "admin" | "vendedor" | "secretaria" | "bodeguero" | "caja";
 
 export const ROLES: RolUsuario[] = ["admin", "secretaria", "vendedor", "bodeguero", "caja"];
@@ -20,13 +19,35 @@ export interface DatosCategoria {
   descripcion?: string;
 }
 
+/** Unidad de medida de la materia prima. */
+export interface Unidad {
+  id: string;
+  /** En singular: "Saco". */
+  nombre: string;
+  /** Para cantidades distintas de 1: "Sacos". */
+  plural: string;
+  activo: boolean;
+  /** Cuánta materia prima la usa. */
+  totalProductos: number;
+}
+
+export interface DatosUnidad {
+  nombre: string;
+  /** Si va vacío, el sistema lo arma: "Saco" → "Sacos". */
+  plural?: string;
+}
+
+/** "1 saco", "5 sacos": el nombre de la unidad según la cantidad, en minúsculas. */
+export const textoUnidad = (u: Pick<Unidad, "nombre" | "plural"> | null | undefined, cantidad = 1) =>
+  u ? (cantidad === 1 ? u.nombre : u.plural).toLowerCase() : "";
+
 export interface Producto {
   id: string;
   codigo: string;
   nombre: string;
   descripcion: string | null;
   categoria: Pick<Categoria, "id" | "nombre" | "activo"> | null;
-  unidad: UnidadMedida;
+  unidad: Pick<Unidad, "id" | "nombre" | "plural" | "activo"> | null;
   precioCompra: number;
   precioVenta: number;
   stock: number;
@@ -40,20 +61,13 @@ export interface Producto {
 export interface DatosProducto {
   nombre: string;
   categoriaId: string;
-  unidad: UnidadMedida;
+  unidadId: string;
   precioCompra: number;
   precioVenta: number;
   stockMinimo: number;
   descripcion?: string;
 }
 
-export const UNIDADES: { valor: UnidadMedida; texto: string }[] = [
-  { valor: "saco", texto: "Saco" },
-  { valor: "unidad", texto: "Unidad" },
-  { valor: "m3", texto: "Metro cúbico (m³)" },
-  { valor: "kg", texto: "Kilogramo" },
-  { valor: "tonelada", texto: "Tonelada" },
-];
 
 export interface Usuario {
   id: string;
@@ -312,6 +326,21 @@ export const categoriasApi = {
     }),
   eliminar: (id: string) =>
     request<void>(`/categorias/${id}`, { method: "DELETE" }),
+};
+
+export const unidadesApi = {
+  listar: () => request<Unidad[]>("/unidades"),
+  crear: (data: DatosUnidad) =>
+    request<Unidad>("/unidades", {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  actualizar: (id: string, data: Partial<DatosUnidad> & { activo?: boolean }) =>
+    request<Unidad>(`/unidades/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    }),
+  eliminar: (id: string) => request<void>(`/unidades/${id}`, { method: "DELETE" }),
 };
 
 export interface Banco {

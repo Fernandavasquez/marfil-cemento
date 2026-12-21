@@ -76,6 +76,10 @@
     {
       "key": "clienteCfId",
       "value": ""
+    },
+    {
+      "key": "unidadId",
+      "value": ""
     }
   ],
   "item": [
@@ -388,6 +392,119 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"nombre\": \"{{nombreCategoria}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Unidades de medida",
+      "item": [
+        {
+          "name": "Listar unidades",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "const lista = pm.response.json();",
+                  "pm.test('Trae las unidades iniciales', () => pm.expect(lista.map((u) => u.nombre)).to.include.members(['Saco', 'Unidad']));",
+                  "pm.test('Cada una trae su plural y cuánta materia prima la usa', () => lista.forEach((u) => { pm.expect(u.plural).to.be.a('string'); pm.expect(u.totalProductos).to.be.a('number'); }));",
+                  "// La materia prima de prueba se crea en sacos.",
+                  "pm.collectionVariables.set('unidadId', lista.find((u) => u.nombre === 'Saco').id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/unidades"
+          }
+        },
+        {
+          "name": "Unidad repetida con otras mayúsculas (409)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 409', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/unidades",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"  saco \"\n}"
+            }
+          }
+        },
+        {
+          "name": "Unidad sin nombre (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/unidades",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"nombre\": \"\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Editar unidad inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/unidades/00000000-0000-4000-8000-000000000000",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"plural\": \"Sacos\"\n}"
             }
           }
         }
@@ -842,7 +959,7 @@
             "url": "{{baseUrl}}/productos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"Cemento gris 42.5 kg\",\n  \"descripcion\": \"Cemento Portland tipo I\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 7.5,\n  \"precioVenta\": 9.25,\n  \"stockMinimo\": 20,\n  \"categoriaId\": \"{{categoriaId}}\"\n}"
+              "raw": "{\n  \"nombre\": \"Cemento gris 42.5 kg\",\n  \"descripcion\": \"Cemento Portland tipo I\",\n  \"unidadId\": \"{{unidadId}}\",\n  \"precioCompra\": 7.5,\n  \"precioVenta\": 9.25,\n  \"stockMinimo\": 20,\n  \"categoriaId\": \"{{categoriaId}}\"\n}"
             }
           }
         },
@@ -1100,7 +1217,7 @@
             "url": "{{baseUrl}}/productos",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"nombre\": \"CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG\",\n  \"unidad\": \"saco\",\n  \"precioCompra\": 74.48,\n  \"precioVenta\": 82,\n  \"categoriaId\": \"{{categoriaId}}\"\n}"
+              "raw": "{\n  \"nombre\": \"CEMENTO UGC ENVASADO/BOLSA DE 42.5 KG\",\n  \"unidadId\": \"{{unidadId}}\",\n  \"precioCompra\": 74.48,\n  \"precioVenta\": 82,\n  \"categoriaId\": \"{{categoriaId}}\"\n}"
             }
           }
         },

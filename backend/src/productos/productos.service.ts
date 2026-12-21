@@ -8,6 +8,7 @@ import {
 import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { CategoriasService } from '../categorias/categorias.service.js';
+import { UnidadesService } from '../unidades/unidades.service.js';
 import { CreateProductoDto } from './dto/create-producto.dto.js';
 import { UpdateProductoDto } from './dto/update-producto.dto.js';
 import { Producto } from './entities/producto.entity.js';
@@ -27,6 +28,7 @@ export class ProductosService implements OnApplicationBootstrap {
     @InjectRepository(Producto)
     private readonly productosRepo: Repository<Producto>,
     private readonly categorias: CategoriasService,
+    private readonly unidades: UnidadesService,
   ) {}
 
   /** La secuencia de Postgres da números únicos aunque dos personas guarden a la vez. */
@@ -38,10 +40,11 @@ export class ProductosService implements OnApplicationBootstrap {
     const [{ numero }] = (await this.productosRepo.query(
       `SELECT nextval('${SECUENCIA_CODIGO}') AS numero`,
     )) as { numero: string }[];
-    const { categoriaId, ...datos } = dto;
+    const { categoriaId, unidadId, ...datos } = dto;
     const producto = this.productosRepo.create({
       ...datos,
       categoria: await this.categorias.findActiva(categoriaId),
+      unidad: unidadId ? await this.unidades.findActiva(unidadId) : await this.unidades.porDefecto(),
       codigo: formatearCodigo(Number(numero)),
       stock: 0,
     });
@@ -62,9 +65,11 @@ export class ProductosService implements OnApplicationBootstrap {
 
   async update(id: string, dto: UpdateProductoDto): Promise<Producto> {
     const producto = await this.findOne(id);
-    const { categoriaId, ...datos } = dto;
+    const { categoriaId, unidadId, ...datos } = dto;
     this.productosRepo.merge(producto, datos);
     if (categoriaId) producto.categoria = await this.categorias.findActiva(categoriaId);
+    // Si no cambia, se acepta aunque la unidad esté desactivada (así se puede editar lo demás).
+    if (unidadId && unidadId !== producto.unidad?.id) producto.unidad = await this.unidades.findActiva(unidadId);
     return this.guardar(producto);
   }
 

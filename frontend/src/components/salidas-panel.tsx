@@ -6,7 +6,7 @@ import {
   clientesApi,
   productosApi,
   salidasApi,
-  UNIDADES,
+  textoUnidad,
   type Cliente,
   type Producto,
   type Salida,
@@ -31,10 +31,7 @@ interface LineaForm {
 let siguienteClave = 1;
 const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, productoId: "", cantidad: "" });
 
-const unidad = (p: Producto, n: number) => {
-  const texto = UNIDADES.find((u) => u.valor === p.unidad)?.texto.toLowerCase() ?? p.unidad;
-  return n === 1 || p.unidad === "kg" || p.unidad === "m3" ? texto : `${texto}s`;
-};
+const unidad = (p: Producto, n: number) => textoUnidad(p.unidad, n);
 
 /** Primer día del mes actual, AAAA-MM-DD. */
 const inicioDeMes = () => `${hoyLocal().slice(0, 7)}-01`;

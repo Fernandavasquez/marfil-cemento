@@ -1,5 +1,4 @@
 import {
-  IsEnum,
   IsInt,
   IsNotEmpty,
   IsNumber,
@@ -9,7 +8,6 @@ import {
   MaxLength,
   Min,
 } from 'class-validator';
-import { UnidadMedida } from '../entities/producto.entity.js';
 
 /**
  * El código se genera solo (MP-0001, MP-0002…) y el stock empieza en 0:
@@ -24,9 +22,10 @@ export class CreateProductoDto {
   @IsUUID('4', { message: 'Selecciona una categoría' })
   categoriaId: string;
 
+  /** Si no se envía al crear, se usa la unidad "Unidad". */
   @IsOptional()
-  @IsEnum(UnidadMedida, { message: 'Unidad de medida inválida' })
-  unidad?: UnidadMedida;
+  @IsUUID('4', { message: 'Selecciona la unidad de medida' })
+  unidadId?: string;
 
   @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Precio costo inválido' })
   @Min(0, { message: 'El precio costo no puede ser negativo' })

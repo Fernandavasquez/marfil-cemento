@@ -92,6 +92,10 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/categorias`     | Crear categoría (admin, secretaria) |
 | PATCH  | `/api/categorias/:id` | Renombrar, editar o activar/desactivar (admin, secretaria) |
 | DELETE | `/api/categorias/:id` | Eliminar una categoría sin materia prima (admin) |
+| GET    | `/api/unidades`       | Listar unidades de medida, con cuánta materia prima usa cada una (todos los roles) |
+| POST   | `/api/unidades`       | Crear unidad: `nombre` y `plural` opcional (si va vacío se arma solo: Saco → Sacos) (admin, secretaria) |
+| PATCH  | `/api/unidades/:id`   | Renombrar, cambiar el plural o activar/desactivar; el cambio se ve en toda su materia prima (admin, secretaria) |
+| DELETE | `/api/unidades/:id`   | Eliminar una unidad que ninguna materia prima usa (admin) |
 | GET    | `/api/bancos`         | Listar bancos con su número de cuenta (admin, secretaria, caja) |
 | POST   | `/api/bancos`         | Agregar banco: nombre y número de cuenta; no guarda dinero (admin, secretaria) |
 | PATCH  | `/api/bancos/:id`     | Editar nombre o cuenta, o activar/desactivar (admin, secretaria) |

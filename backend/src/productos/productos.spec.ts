@@ -2,6 +2,7 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { Repository } from 'typeorm';
 import type { CategoriasService } from '../categorias/categorias.service.js';
+import type { UnidadesService } from '../unidades/unidades.service.js';
 import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
 import { CreateProductoDto } from './dto/create-producto.dto.js';
 import type { Producto } from './entities/producto.entity.js';
@@ -25,9 +26,12 @@ describe('ProductosService.create', () => {
     };
     const cemento = { id: 'c-1', nombre: 'Cemento', activo: true };
     const categorias = { findActiva: vi.fn().mockResolvedValue(cemento) };
+    const unidad = { id: 'u-1', nombre: 'Unidad', plural: 'Unidades', activo: true };
+    const unidades = { findActiva: vi.fn(), porDefecto: vi.fn().mockResolvedValue(unidad) };
     const service = new ProductosService(
       repo as unknown as Repository<Producto>,
       categorias as unknown as CategoriasService,
+      unidades as unknown as UnidadesService,
     );
     const creado = await service.create({
       nombre: 'Cemento UGC 42.5 kg',
@@ -38,6 +42,9 @@ describe('ProductosService.create', () => {
     expect(creado.codigo).toBe('MP-0007');
     expect(creado.stock).toBe(0);
     expect(creado.categoria).toBe(cemento);
+    // Sin elegir unidad, queda en "Unidad".
+    expect(creado.unidad).toBe(unidad);
+    expect(unidades.findActiva).not.toHaveBeenCalled();
   });
 });
 
@@ -61,6 +68,12 @@ describe('CreateProductoDto', () => {
   it('exige la categoría', async () => {
     const { categoriaId: _sin, ...sinCategoria } = base;
     expect(await errores(sinCategoria)).toEqual(['categoriaId']);
+  });
+
+  it('la unidad se elige por id (ya no la lista fija anterior)', async () => {
+    expect(await errores({ ...base, unidadId: '6f1c2a4e-8b3d-4c5e-9f7a-1b2c3d4e5f60' })).toEqual([]);
+    expect(await errores({ ...base, unidadId: 'saco' })).toEqual(['unidadId']);
+    expect(await errores({ ...base, unidad: 'saco' })).toEqual(['unidad']);
   });
 
   it('no deja escribir el código ni el stock a mano', async () => {

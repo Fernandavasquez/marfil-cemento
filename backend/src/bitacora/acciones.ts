@@ -18,6 +18,9 @@ export const ACCIONES: Record<string, Accion> = {
   'POST /categorias': { modulo: 'Categorías', accion: 'Creó una categoría' },
   'PATCH /categorias/:id': { modulo: 'Categorías', accion: 'Editó una categoría' },
   'DELETE /categorias/:id': { modulo: 'Categorías', accion: 'Eliminó una categoría' },
+  'POST /unidades': { modulo: 'Unidades', accion: 'Creó una unidad de medida' },
+  'PATCH /unidades/:id': { modulo: 'Unidades', accion: 'Editó una unidad de medida' },
+  'DELETE /unidades/:id': { modulo: 'Unidades', accion: 'Eliminó una unidad de medida' },
   'POST /clientes': { modulo: 'Clientes', accion: 'Agregó un cliente' },
   'PATCH /clientes/:id': { modulo: 'Clientes', accion: 'Editó un cliente' },
   'DELETE /clientes/:id': { modulo: 'Clientes', accion: 'Eliminó un cliente' },
@@ -114,5 +117,6 @@ export const ANTES_DE_BORRAR: Record<string, string> = {
   'DELETE /clientes/:id': `SELECT nombre || ' · NIT ' || nit AS ref FROM clientes WHERE id = $1`,
   'DELETE /bancos/:id': `SELECT nombre AS ref FROM bancos WHERE id = $1`,
   'DELETE /categorias/:id': `SELECT nombre AS ref FROM categorias WHERE id = $1`,
+  'DELETE /unidades/:id': `SELECT nombre AS ref FROM unidades WHERE id = $1`,
   'DELETE /usuarios/:id': `SELECT nombre || ' · ' || rol AS ref FROM usuarios WHERE id = $1`,
 };

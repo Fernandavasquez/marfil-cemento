@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Al elegir el banco se propone su número de cuenta. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturación** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
+Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Al elegir el banco se propone su número de cuenta. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturas de compra** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** (se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
@@ -151,7 +151,7 @@ Si corres la colección varias veces seguidas, el límite de 5 logins por minuto
 
 ## Exportar a Excel y PDF
 
-Materia prima, Categorías, Bancos, Inventario de notas, Liberar pedidos y Facturación tienen un botón **Exportar** que descarga lo que se ve en pantalla (con sus filtros) como Excel o PDF. El archivo se arma en el navegador (ExcelJS y jsPDF).
+Materia prima, Categorías, Bancos, Consulta de pedidos, Liberar pedidos y Facturas de compra tienen un botón **Exportar** que descarga lo que se ve en pantalla (con sus filtros) como Excel o PDF. El archivo se arma en el navegador (ExcelJS y jsPDF).
 
 - **Excel**: montos como números con formato Q, totales y autofiltro; en las notas, una fila por materia prima.
 - **PDF**: hoja horizontal con encabezado, filtros usados, totales y número de página.

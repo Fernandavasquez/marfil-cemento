@@ -172,7 +172,7 @@ export function NotasEntradaPanel() {
       <p className="rounded-md border border-stone-200 bg-white px-4 py-3 text-sm text-stone-700">
         Tu rol no registra notas de entrada. Puedes consultarlas en{" "}
         <Link href="/inventario-notas" className="font-medium underline">
-          Inventario de notas
+          Consulta de pedidos
         </Link>
         .
       </p>
@@ -336,7 +336,7 @@ export function NotasEntradaPanel() {
         <div className="flex flex-wrap items-end justify-between gap-3">
           <h2 className="text-lg font-semibold">Últimas notas registradas</h2>
           <Link href="/inventario-notas" className="text-sm font-medium text-stone-700 hover:underline">
-            Ver inventario completo →
+            Ver todos los pedidos →
           </Link>
         </div>
         <NotasListaCompacta notas={notas} cargando={cargando} vacio="Aún no hay notas de entrada." />

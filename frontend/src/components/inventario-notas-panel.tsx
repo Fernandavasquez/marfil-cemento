@@ -134,7 +134,7 @@ export function InventarioNotasPanel() {
           <ExportarBoton
             cantidad={notas.length}
             reporte={() =>
-              reporteNotas(notas, "Inventario de notas de entrada", "inventario-notas", [
+              reporteNotas(notas, "Consulta de pedidos", "consulta-pedidos", [
                 ...(estado !== "todos" ? [`Estado: ${ESTADOS.find((e) => e.valor === estado)?.texto}`] : []),
                 ...(formaPago !== "todos" ? [`Forma de pago: ${textoFormaPago(formaPago)}`] : []),
                 ...(busqueda.trim() ? [`Pedido: ${busqueda.trim()}`] : []),

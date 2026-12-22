@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import {
+  cobrosApi,
   facturasApi,
   inventarioApi,
   notasEntradaApi,
@@ -10,6 +11,7 @@ import {
   resumenFacturacionApi,
   salidasApi,
   esAnulacion,
+  type CuentasPorCobrar,
   type Factura,
   type MovimientoInventario,
   type NotaEntrada,
@@ -41,6 +43,8 @@ interface Datos {
   salidasMes: Salida[];
   facturasMes: Factura[] | null;
   resumen: ResumenFacturacion | null;
+  /** Lo que deben los clientes hoy. */
+  cuentas: CuentasPorCobrar | null;
   movimientos: MovimientoInventario[];
 }
 
@@ -79,10 +83,11 @@ export function InicioPanel() {
       veFacturas ? facturasApi.listar({ desde: inicioMes, estado: "vigente" }) : Promise.resolve(null),
       veFacturas ? resumenFacturacionApi.ver() : Promise.resolve(null),
       inventarioApi.movimientos({ desde: hace30 }),
+      veFacturas ? cobrosApi.cuentas() : Promise.resolve(null),
     ])
-      .then(([productos, notas, salidasMes, facturasMes, resumen, movimientos]) => {
+      .then(([productos, notas, salidasMes, facturasMes, resumen, movimientos, cuentas]) => {
         if (!activo) return;
-        setDatos({ productos, notas, salidasMes, facturasMes, resumen, movimientos });
+        setDatos({ productos, notas, salidasMes, facturasMes, resumen, movimientos, cuentas });
         setAhora(hoy);
       })
       .catch((e: Error) => {
@@ -101,6 +106,8 @@ export function InicioPanel() {
   const bajos = activos.filter((p) => p.stock > 0 && p.stockMinimo > 0 && p.stock <= p.stockMinimo);
   const sinPrecio = activos.filter((p) => !(p.precioVenta > 0));
   const unidadesSalidas = datos?.salidasMes.reduce((s, x) => s + x.lineas.reduce((t, l) => t + l.cantidad, 0), 0) ?? 0;
+  // Todo lo que pasa del primer tramo de antigüedad (0 a 30 días).
+  const vencido = datos?.cuentas ? sumar(datos.cuentas.clientes.flatMap((c) => c.facturas.filter((f) => f.dias > 30).map((f) => f.saldo))) : 0;
   const mes = ahora ? nombreMes.format(ahora) : "este mes";
 
   // Lo que necesita atención, según lo que cada rol puede resolver.
@@ -154,6 +161,21 @@ export function InicioPanel() {
           <p className="min-h-5 text-sm text-stone-600 first-letter:uppercase">{ahora ? fechaLarga.format(ahora) : ""}</p>
         </div>
         {rol && <span className="rounded-full bg-stone-800 px-3 py-1 text-xs font-medium text-white">{NOMBRE_ROL[rol]}</span>}
+        {rol && (
+          <nav aria-label="Accesos rápidos" className="flex w-full flex-wrap gap-2 border-t border-stone-200/70 pt-4">
+            {accesos.map((a, i) => (
+              <Link
+                key={a.href}
+                href={a.href}
+                className={`rounded-md px-3.5 py-2 text-sm ${
+                  i === 0 ? "bg-stone-800 font-medium text-white hover:bg-stone-700" : "border border-stone-300 bg-white text-stone-700 hover:bg-stone-50"
+                }`}
+              >
+                {a.texto}
+              </Link>
+            ))}
+          </nav>
+        )}
       </header>
 
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
@@ -162,15 +184,8 @@ export function InicioPanel() {
         <p className="text-sm text-stone-500">Cargando…</p>
       ) : datos ? (
         <>
-          {/* Lo del mes en curso */}
-          <section className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-            <Cifra
-              href="/salidas"
-              titulo={`Salidas de ${mes}`}
-              valor={formatoCantidad(datos.salidasMes.length)}
-              detalle={`${formatoCantidad(unidadesSalidas)} unidades despachadas`}
-              color="border-l-stone-600"
-            />
+          {/* Lo del mes en curso. Siempre son 3 o 5 tarjetas: en pantallas chicas la primera ocupa todo el ancho. */}
+          <section className={`grid grid-cols-2 gap-4 [&>*:first-child]:col-span-2 ${datos.cuentas && notas ? "xl:grid-cols-5 xl:[&>*:first-child]:col-span-1" : "lg:grid-cols-3 lg:[&>*:first-child]:col-span-1"}`}>
             {datos.facturasMes && (
               <Cifra
                 href="/facturas-clientes"
@@ -180,6 +195,26 @@ export function InicioPanel() {
                 color="border-l-green-600"
               />
             )}
+            {datos.cuentas && (
+              <Cifra
+                href="/cobros"
+                titulo="Por cobrar"
+                valor={formatoQuetzales(datos.cuentas.saldo)}
+                detalle={
+                  vencido > 0
+                    ? `+30 días: ${formatoQuetzales(vencido)}`
+                    : `${datos.cuentas.clientes.length} cliente${datos.cuentas.clientes.length === 1 ? "" : "s"} con saldo`
+                }
+                color="border-l-red-500"
+              />
+            )}
+            <Cifra
+              href="/salidas"
+              titulo={`Salidas de ${mes}`}
+              valor={formatoCantidad(datos.salidasMes.length)}
+              detalle={`${formatoCantidad(unidadesSalidas)} unidades despachadas`}
+              color="border-l-stone-600"
+            />
             {notas && (
               <Cifra
                 href={rol === "admin" ? "/liberar-pedidos" : "/inventario-notas"}
@@ -200,148 +235,127 @@ export function InicioPanel() {
             )}
           </section>
 
+          <section className="flex flex-col gap-3">
+            <h2 className="text-lg font-semibold">Para atender</h2>
+            {avisos.length === 0 ? (
+              <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">Todo al día. No hay nada pendiente.</p>
+            ) : (
+              <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {avisos.map((a) => (
+                  <li key={a.texto}>
+                    <Link
+                      href={a.href}
+                      className={`block h-full rounded-xl border px-4 py-3 text-sm transition hover:shadow ${
+                        a.tono === "rojo"
+                          ? "border-red-200 bg-red-50 text-red-900"
+                          : a.tono === "ambar"
+                            ? "border-amber-200 bg-amber-50 text-amber-900"
+                            : "border-sky-200 bg-sky-50 text-sky-900"
+                      }`}
+                    >
+                      <div className="font-semibold">{a.texto}</div>
+                      <div className="mt-0.5 line-clamp-2 text-xs opacity-80">{a.detalle}</div>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+
+
           {rol && ROLES_FACTURAS.includes(rol) && <GraficasVentas />}
 
-          <div className="grid grid-cols-1 gap-8 lg:grid-cols-[1fr_20rem] lg:items-start">
-            <div className="flex flex-col gap-8">
-              {/* Existencia por categoría */}
-              <section className="flex flex-col gap-3">
-                <div className="flex items-end justify-between gap-3">
-                  <h2 className="text-lg font-semibold">Existencia en bodega</h2>
-                  <Link href="/materia-prima" className="text-sm font-medium text-stone-700 hover:underline">
-                    Materia prima →
-                  </Link>
-                </div>
-                {categorias.size === 0 ? (
-                  <p className="rounded-xl border border-stone-200 bg-white px-4 py-6 text-center text-sm text-stone-500">Aún no hay materia prima registrada.</p>
-                ) : (
-                  <div className="columns-1 gap-3 sm:columns-2">
-                    {[...categorias.entries()].map(([nombre, productos]) => (
-                      <div key={nombre} className="mb-3 break-inside-avoid rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
-                        <div className="mb-2 flex items-baseline justify-between">
-                          <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{nombre}</h3>
-                          <span className="text-xs text-stone-400">{formatoCantidad(productos.reduce((s, p) => s + p.stock, 0))} en total</span>
-                        </div>
-                        <ul className="flex flex-col gap-1.5">
-                          {productos.map((p) => {
-                            const estado = p.stock <= 0 ? "sin" : p.stockMinimo > 0 && p.stock <= p.stockMinimo ? "bajo" : "ok";
-                            const maximo = Math.max(...productos.map((x) => x.stock), 1);
-                            return (
-                              <li key={p.id} className="text-sm">
-                                <div className="flex justify-between gap-2">
-                                  <span className="truncate" title={`${p.codigo} · ${p.nombre}`}>{p.nombre}</span>
-                                  <span className={`shrink-0 font-medium tabular-nums ${estado === "sin" ? "text-red-600" : estado === "bajo" ? "text-amber-700" : "text-stone-800"}`}>
-                                    {formatoCantidad(p.stock)}
-                                  </span>
-                                </div>
-                                <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-stone-100" aria-hidden>
-                                  <div
-                                    className={`h-full rounded-full ${estado === "sin" ? "bg-red-500" : estado === "bajo" ? "bg-amber-500" : "bg-stone-500"}`}
-                                    style={{ width: `${Math.max(0, (p.stock / maximo) * 100)}%` }}
-                                  />
-                                </div>
-                              </li>
-                            );
-                          })}
-                        </ul>
-                      </div>
-                    ))}
+          {/* Existencia por categoría */}
+          <section className="flex flex-col gap-3">
+            <div className="flex items-end justify-between gap-3">
+              <h2 className="text-lg font-semibold">Existencia en bodega</h2>
+              <Link href="/materia-prima" className="text-sm font-medium text-stone-700 hover:underline">
+                Materia prima →
+              </Link>
+            </div>
+            {categorias.size === 0 ? (
+              <p className="rounded-xl border border-stone-200 bg-white px-4 py-6 text-center text-sm text-stone-500">Aún no hay materia prima registrada.</p>
+            ) : (
+              <div className="columns-1 gap-3 sm:columns-2 xl:columns-3">
+                {[...categorias.entries()].map(([nombre, productos]) => (
+                  <div key={nombre} className="mb-3 break-inside-avoid rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+                    <div className="mb-2 flex items-baseline justify-between">
+                      <h3 className="text-xs font-semibold tracking-wide text-stone-500 uppercase">{nombre}</h3>
+                      <span className="text-xs text-stone-400">{formatoCantidad(productos.reduce((s, p) => s + p.stock, 0))} en total</span>
+                    </div>
+                    <ul className="flex flex-col gap-1.5">
+                      {productos.map((p) => {
+                        const estado = p.stock <= 0 ? "sin" : p.stockMinimo > 0 && p.stock <= p.stockMinimo ? "bajo" : "ok";
+                        const maximo = Math.max(...productos.map((x) => x.stock), 1);
+                        return (
+                          <li key={p.id} className="text-sm">
+                            <div className="flex justify-between gap-2">
+                              <span className="truncate" title={`${p.codigo} · ${p.nombre}`}>{p.nombre}</span>
+                              <span className={`shrink-0 font-medium tabular-nums ${estado === "sin" ? "text-red-600" : estado === "bajo" ? "text-amber-700" : "text-stone-800"}`}>
+                                {formatoCantidad(p.stock)}
+                              </span>
+                            </div>
+                            <div className="mt-0.5 h-1 overflow-hidden rounded-full bg-stone-100" aria-hidden>
+                              <div
+                                className={`h-full rounded-full ${estado === "sin" ? "bg-red-500" : estado === "bajo" ? "bg-amber-500" : "bg-stone-500"}`}
+                                style={{ width: `${Math.max(0, (p.stock / maximo) * 100)}%` }}
+                              />
+                            </div>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
-                )}
-              </section>
+                ))}
+              </div>
+            )}
+          </section>
 
-              {/* Actividad reciente */}
+
+          <div className={`grid grid-cols-1 gap-8 lg:items-start ${notas?.length ? "lg:grid-cols-[1fr_20rem]" : ""}`}>
+            {/* Actividad reciente */}
+            <section className="flex flex-col gap-3">
+              <div className="flex items-end justify-between gap-3">
+                <h2 className="text-lg font-semibold">Movimientos recientes</h2>
+                <Link href="/movimientos" className="text-sm font-medium text-stone-700 hover:underline">
+                  Ver todos →
+                </Link>
+              </div>
+              <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
+                {recientes.length === 0 ? (
+                  <li className="px-4 py-6 text-center text-sm text-stone-500">No hay movimientos en los últimos 30 días.</li>
+                ) : (
+                  recientes.map((m) => <FilaMovimiento key={m.id} m={m} />)
+                )}
+              </ul>
+            </section>
+
+            {notas && notas.length > 0 && (
               <section className="flex flex-col gap-3">
                 <div className="flex items-end justify-between gap-3">
-                  <h2 className="text-lg font-semibold">Movimientos recientes</h2>
-                  <Link href="/movimientos" className="text-sm font-medium text-stone-700 hover:underline">
-                    Ver todos →
+                  <h2 className="text-lg font-semibold">Últimos pedidos</h2>
+                  <Link href="/inventario-notas" className="text-sm font-medium text-stone-700 hover:underline">
+                    Ver →
                   </Link>
                 </div>
-                <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
-                  {recientes.length === 0 ? (
-                    <li className="px-4 py-6 text-center text-sm text-stone-500">No hay movimientos en los últimos 30 días.</li>
-                  ) : (
-                    recientes.map((m) => <FilaMovimiento key={m.id} m={m} />)
-                  )}
+                <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white text-sm shadow-sm">
+                  {notas.slice(0, 4).map((n) => (
+                    <li key={n.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
+                      <div className="min-w-0">
+                        <div className="font-mono font-medium">{n.numeroPedido}</div>
+                        <div className="text-xs text-stone-500">{formatoDia(n.fechaPedido)}</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="font-semibold tabular-nums">{formatoQuetzales(n.total)}</div>
+                        <div className="text-xs text-stone-500">
+                          {n.estado === "pendiente" ? "Por recoger" : n.facturadoEn ? "Facturado" : "Por facturar"}
+                        </div>
+                      </div>
+                    </li>
+                  ))}
                 </ul>
               </section>
-            </div>
-
-            <aside className="flex flex-col gap-6">
-              <section className="flex flex-col gap-3">
-                <h2 className="text-lg font-semibold">Para atender</h2>
-                {avisos.length === 0 ? (
-                  <p className="rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">Todo al día. No hay nada pendiente.</p>
-                ) : (
-                  <ul className="flex flex-col gap-2">
-                    {avisos.map((a) => (
-                      <li key={a.texto}>
-                        <Link
-                          href={a.href}
-                          className={`block rounded-xl border px-4 py-3 text-sm transition hover:shadow ${
-                            a.tono === "rojo"
-                              ? "border-red-200 bg-red-50 text-red-900"
-                              : a.tono === "ambar"
-                                ? "border-amber-200 bg-amber-50 text-amber-900"
-                                : "border-sky-200 bg-sky-50 text-sky-900"
-                          }`}
-                        >
-                          <div className="font-semibold">{a.texto}</div>
-                          <div className="mt-0.5 line-clamp-2 text-xs opacity-80">{a.detalle}</div>
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </section>
-
-              <section className="flex flex-col gap-3">
-                <h2 className="text-lg font-semibold">Accesos rápidos</h2>
-                <div className="grid grid-cols-2 gap-2 lg:grid-cols-1">
-                  {accesos.map((a, i) => (
-                    <Link
-                      key={a.href + a.texto}
-                      href={a.href}
-                      className={
-                        i === 0
-                          ? "rounded-md bg-stone-800 px-4 py-2.5 text-sm font-medium text-white hover:bg-stone-700"
-                          : "rounded-md border border-stone-300 bg-white px-4 py-2.5 text-sm text-stone-700 hover:bg-stone-50"
-                      }
-                    >
-                      {a.texto}
-                    </Link>
-                  ))}
-                </div>
-              </section>
-
-              {notas && notas.length > 0 && (
-                <section className="flex flex-col gap-3">
-                  <div className="flex items-end justify-between gap-3">
-                    <h2 className="text-lg font-semibold">Últimos pedidos</h2>
-                    <Link href="/inventario-notas" className="text-sm font-medium text-stone-700 hover:underline">
-                      Ver →
-                    </Link>
-                  </div>
-                  <ul className="divide-y divide-stone-100 overflow-hidden rounded-xl border border-stone-200 bg-white text-sm shadow-sm">
-                    {notas.slice(0, 4).map((n) => (
-                      <li key={n.id} className="flex items-center justify-between gap-2 px-4 py-2.5">
-                        <div className="min-w-0">
-                          <div className="font-mono font-medium">{n.numeroPedido}</div>
-                          <div className="text-xs text-stone-500">{formatoDia(n.fechaPedido)}</div>
-                        </div>
-                        <div className="text-right">
-                          <div className="font-semibold tabular-nums">{formatoQuetzales(n.total)}</div>
-                          <div className="text-xs text-stone-500">
-                            {n.estado === "pendiente" ? "Por recoger" : n.facturadoEn ? "Facturado" : "Por facturar"}
-                          </div>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </aside>
+            )}
           </div>
 
         </>
@@ -352,10 +366,10 @@ export function InicioPanel() {
 
 function Cifra({ href, titulo, valor, detalle, color }: { href: string; titulo: string; valor: string; detalle: string; color: string }) {
   return (
-    <Link href={href} className={`group flex flex-col gap-1 rounded-xl border border-l-4 border-stone-200 bg-white p-4 shadow-sm transition hover:shadow-md ${color}`}>
+    <Link href={href} className={`group flex flex-col gap-1 rounded-xl border border-l-4 border-stone-200 bg-white p-3 shadow-sm transition hover:shadow-md sm:p-4 ${color}`}>
       <span className="text-xs font-medium tracking-wide text-stone-500 uppercase first-letter:uppercase">{titulo}</span>
-      <span className="truncate text-2xl font-semibold tabular-nums text-stone-900">{valor}</span>
-      <span className="truncate text-xs text-stone-500">{detalle}</span>
+      <span className="truncate text-lg font-semibold sm:text-2xl xl:text-xl 2xl:text-2xl tabular-nums text-stone-900">{valor}</span>
+      <span className="text-xs text-stone-500 sm:truncate">{detalle}</span>
     </Link>
   );
 }

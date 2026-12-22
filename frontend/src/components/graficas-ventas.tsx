@@ -4,8 +4,18 @@ import { useEffect, useState } from "react";
 import { facturasApi, type Estadisticas, type TopVenta, type VentaMes } from "@/lib/api";
 import { formatoCantidad, formatoDia, formatoQuetzales } from "@/lib/formato";
 
-/** Una sola serie: un solo color de datos (validado contra fondo blanco). Los textos van en tinta, no en este color. */
-const COLOR = "#257de0";
+/** Naranja del logo para lo facturado y azul para lo cobrado: se distinguen también con daltonismo (validado sobre blanco). Los textos van en tinta. */
+const COLOR = "#d9730d";
+const COLOR_COBRADO = "#007fa8";
+
+/** Meses que se muestran como mínimo, aunque los primeros no tengan ventas. */
+const MIN_MESES = 6;
+
+/** Quita los meses vacíos del principio: la gráfica empieza en el primero con ventas o cobros. */
+function desdeLaPrimeraVenta(meses: VentaMes[]): VentaMes[] {
+  const primero = meses.findIndex((m) => m.facturado > 0 || m.cobrado > 0);
+  return meses.slice(Math.min(primero < 0 ? meses.length : primero, Math.max(0, meses.length - MIN_MESES)));
+}
 
 const nombreMesCorto = (mes: string) =>
   new Intl.DateTimeFormat("es-GT", { month: "short", timeZone: "UTC" }).format(new Date(`${mes}-01T00:00:00Z`)).replace(".", "");
@@ -22,13 +32,17 @@ function quetzalesCorto(v: number) {
   return `Q ${Math.round(v).toLocaleString("es-GT")}`;
 }
 
-/** Tope "redondo" del eje y sus 4 divisiones. */
+/** Marcas "redondas" del eje: de 3 a 6 divisiones, con el tope más cercano al máximo. */
 function escala(max: number): number[] {
   if (max <= 0) return [0];
-  const paso0 = max / 4;
-  const potencia = 10 ** Math.floor(Math.log10(paso0));
-  const paso = ([1, 2, 2.5, 5, 10].find((m) => m * potencia >= paso0) ?? 10) * potencia;
-  return [0, 1, 2, 3, 4].map((i) => i * paso);
+  const potencia = 10 ** Math.floor(Math.log10(max));
+  const opciones = [0.1, 0.2, 0.25, 0.5, 1, 2, 2.5]
+    .map((m) => m * potencia)
+    .map((paso) => ({ paso, divisiones: Math.ceil(max / paso) }))
+    .filter((o) => o.divisiones >= 3 && o.divisiones <= 6)
+    .sort((a, b) => a.paso * a.divisiones - b.paso * b.divisiones || a.divisiones - b.divisiones);
+  const { paso, divisiones } = opciones[0] ?? { paso: max / 4, divisiones: 4 };
+  return Array.from({ length: divisiones + 1 }, (_, i) => i * paso);
 }
 
 /** Gráficas de ventas para quienes ven facturas. Carga sus propios datos. */
@@ -62,9 +76,17 @@ export function GraficasVentas() {
         </p>
       </div>
       <div className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-5">
-        <h3 className="text-sm font-semibold">Facturado por mes</h3>
-        <p className="mb-3 text-xs text-stone-500">Facturas vigentes a clientes; toca o pasa el cursor por un mes para ver lo cobrado.</p>
-        <ColumnasMes meses={datos.meses} />
+        <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h3 className="text-sm font-semibold">Facturado y cobrado por mes</h3>
+            <p className="text-xs text-stone-500">Toca o pasa el cursor por un mes para ver el detalle.</p>
+          </div>
+          <div className="flex gap-4 text-xs text-stone-600">
+            <Clave color={COLOR} texto="Facturado" />
+            <Clave color={COLOR_COBRADO} texto="Cobrado" />
+          </div>
+        </div>
+        <ColumnasMes meses={desdeLaPrimeraVenta(datos.meses)} />
       </div>
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <BarrasTop
@@ -84,12 +106,20 @@ export function GraficasVentas() {
   );
 }
 
+function Clave({ color, texto }: { color: string; texto: string }) {
+  return (
+    <span className="flex items-center gap-1.5">
+      <span className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: color }} aria-hidden /> {texto}
+    </span>
+  );
+}
+
 function ColumnasMes({ meses }: { meses: VentaMes[] }) {
   const [activo, setActivo] = useState<number | null>(null);
-  const marcas = escala(Math.max(...meses.map((m) => m.facturado)));
+  const marcas = escala(Math.max(...meses.map((m) => Math.max(m.facturado, m.cobrado))));
   const tope = marcas.at(-1) || 1;
   const ultimo = meses.length - 1;
-  const conVentas = meses.some((m) => m.facturado > 0);
+  const conVentas = meses.some((m) => m.facturado > 0 || m.cobrado > 0);
 
   return (
     <div>
@@ -101,9 +131,9 @@ function ColumnasMes({ meses }: { meses: VentaMes[] }) {
           </div>
         ))}
         <div className="absolute right-0 bottom-0 left-16 border-t border-stone-300" />
-        <ul className="relative flex h-full flex-1 items-end gap-0.5" role="list" aria-label="Facturado por mes">
+        <ul className="relative flex h-full flex-1 items-end gap-0.5" role="list" aria-label="Facturado y cobrado por mes">
           {meses.map((m, i) => {
-            const alto = (m.facturado / tope) * 100;
+            const alto = (Math.max(m.facturado, m.cobrado) / tope) * 100;
             const etiqueta = `${nombreMesLargo(m.mes)}: ${formatoQuetzales(m.facturado)} facturado en ${m.facturas} factura${m.facturas === 1 ? "" : "s"}, ${formatoQuetzales(m.cobrado)} cobrado`;
             return (
               <li
@@ -115,32 +145,33 @@ function ColumnasMes({ meses }: { meses: VentaMes[] }) {
                 onBlur={() => setActivo(null)}
                 className="group relative flex h-full flex-1 cursor-default items-end justify-center outline-none"
               >
-                {/* Zona de toque más grande que la barra */}
-                <div
-                  className={`w-full max-w-6 rounded-t-[4px] transition-opacity ${activo !== null && activo !== i ? "opacity-40" : ""}`}
-                  style={{ height: `${alto}%`, minHeight: m.facturado > 0 ? 2 : 0, backgroundColor: COLOR }}
-                />
-                {i === ultimo && m.facturado > 0 && activo === null && (
-                  <span className="absolute right-0 text-[11px] font-medium whitespace-nowrap text-stone-800 tabular-nums max-sm:hidden" style={{ bottom: `calc(${alto}% + 4px)` }}>
-                    {quetzalesCorto(m.facturado)}
-                  </span>
-                )}
+                {/* Zona de toque más grande que las barras */}
+                <div className={`flex h-full w-full items-end justify-center gap-0.5 px-0.5 transition-opacity ${activo !== null && activo !== i ? "opacity-40" : ""}`}>
+                  {[
+                    { valor: m.facturado, color: COLOR },
+                    { valor: m.cobrado, color: COLOR_COBRADO },
+                  ].map((b) => (
+                    <div
+                      key={b.color}
+                      className="w-full max-w-6 rounded-t-[4px]"
+                      style={{ height: `${(b.valor / tope) * 100}%`, minHeight: b.valor > 0 ? 2 : 0, backgroundColor: b.color }}
+                    />
+                  ))}
+                </div>
                 {activo === i && (
                   <div
                     role="tooltip"
-                    className={`absolute z-10 w-48 rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg ${i > meses.length / 2 ? "right-0" : "left-0"}`}
+                    className={`absolute z-10 w-48 rounded-lg border border-stone-200 bg-white p-3 text-xs shadow-lg ${i >= meses.length / 2 ? "right-0" : "left-0"}`}
                     style={{ bottom: `calc(${Math.min(alto, 70)}% + 8px)` }}
                   >
                     <div className="mb-1 font-semibold">{nombreMesLargo(m.mes)}</div>
                     <div className="flex justify-between gap-2">
-                      <span className="flex items-center gap-1.5 text-stone-600">
-                        <span className="inline-block size-2 rounded-sm" style={{ backgroundColor: COLOR }} /> Facturado
-                      </span>
+                      <Clave color={COLOR} texto="Facturado" />
                       <span className="font-medium tabular-nums">{formatoQuetzales(m.facturado)}</span>
                     </div>
                     <div className="flex justify-between gap-2 text-stone-600">
-                      <span>Cobrado</span>
-                      <span className="tabular-nums">{formatoQuetzales(m.cobrado)}</span>
+                      <Clave color={COLOR_COBRADO} texto="Cobrado" />
+                      <span className="font-medium text-stone-900 tabular-nums">{formatoQuetzales(m.cobrado)}</span>
                     </div>
                     <div className="flex justify-between gap-2 text-stone-600">
                       <span>Facturas</span>
@@ -157,8 +188,8 @@ function ColumnasMes({ meses }: { meses: VentaMes[] }) {
       <div className="flex gap-0.5 pt-1 pl-16" aria-hidden>
         {meses.map((m, i) => (
           <span key={m.mes} className={`min-w-0 flex-1 text-center text-[11px] capitalize ${i === ultimo ? "font-semibold text-stone-800" : "text-stone-500"}`}>
-            {/* En celular solo cada tercer mes, para que no se encimen */}
-            <span className={i % 3 === ultimo % 3 ? "" : "max-sm:invisible"}>{nombreMesCorto(m.mes)}</span>
+            {/* En celular, si son muchos, solo cada tercer mes, para que no se encimen */}
+            <span className={meses.length <= 6 || i % 3 === ultimo % 3 ? "" : "max-sm:invisible"}>{nombreMesCorto(m.mes)}</span>
           </span>
         ))}
       </div>
@@ -200,15 +231,14 @@ function BarrasTop({ titulo, detalle, filas, unidad }: { titulo: string; detalle
       ) : (
         <ol className="flex flex-col gap-2.5">
           {filas.map((f, i) => (
-            <li key={f.id} title={`${f.nombre}: ${formatoQuetzales(f.monto)} · ${unidad(f)}`} className="grid grid-cols-[minmax(0,9rem)_1fr] items-center gap-3 text-sm sm:grid-cols-[minmax(0,12rem)_1fr]">
+            <li key={f.id} title={`${f.nombre}: ${formatoQuetzales(f.monto)} · ${unidad(f)}`} className="grid grid-cols-[minmax(0,8rem)_1fr_4rem] items-center gap-2 text-sm sm:grid-cols-[minmax(0,12rem)_1fr_4.5rem] sm:gap-3">
               <span className="truncate text-stone-700">
                 <span className="mr-1.5 text-xs text-stone-400 tabular-nums">{i + 1}</span>
                 {f.nombre}
               </span>
-              <span className="flex min-w-0 items-center gap-2">
-                <span className="h-3 rounded-r-[4px]" style={{ width: `${Math.max((f.monto / max) * 100, 1)}%`, maxWidth: "calc(100% - 5.5rem)", backgroundColor: COLOR }} />
-                <span className="shrink-0 text-xs font-medium text-stone-800 tabular-nums">{quetzalesCorto(f.monto)}</span>
-              </span>
+              {/* La barra tiene su propia columna: así su largo siempre es proporcional al monto. */}
+              <span className="h-3 rounded-r-[4px]" style={{ width: `${Math.max((f.monto / max) * 100, 1)}%`, backgroundColor: COLOR }} aria-hidden />
+              <span className="text-right text-xs font-medium whitespace-nowrap text-stone-800 tabular-nums">{quetzalesCorto(f.monto)}</span>
             </li>
           ))}
         </ol>

@@ -87,25 +87,46 @@ describe('FacturasService.create', () => {
 });
 
 describe('FacturasService.anular', () => {
+  const admin = { id: 'adm' } as Usuario;
+  const preparar = ({ estado = 'vigente', pagado = '0', cerrado = false, existe = true } = {}) => {
+    const { repo, service } = crear();
+    const factura = { id: 'f1', serie: 'A', numero: '7', fecha: '2026-12-01', total: 500, estado };
+    const manager = {
+      findOne: vi.fn(async (..._args: unknown[]) => (existe ? factura : null)),
+      query: vi.fn(async (sql: string) => (sql.includes('cierres_mes') ? (cerrado ? [{}] : []) : [{ pagado }])),
+      update: vi.fn(async (..._args: unknown[]) => ({ affected: 1 })),
+    };
+    repo.manager.transaction.mockImplementation(async (fn) => fn(manager));
+    return { manager, service };
+  };
+
   it('marca anulada con motivo y quién la anuló', async () => {
-    const { repo, service } = crear();
-    await service.anular('f1', '  Error en el NIT ', { id: 'adm' } as Usuario);
-    expect(repo.update.mock.calls[0][0]).toEqual({ id: 'f1', estado: 'vigente' });
-    expect(repo.update.mock.calls[0][1]).toMatchObject({ estado: 'anulada', motivoAnulacion: 'Error en el NIT', anuladaPor: { id: 'adm' } });
+    const { manager, service } = preparar();
+    await service.anular('f1', '  Error en el NIT ', admin);
+    expect(manager.update.mock.calls[0][1]).toEqual({ id: 'f1' });
+    expect(manager.update.mock.calls[0][2]).toMatchObject({ estado: 'anulada', motivoAnulacion: 'Error en el NIT', anuladaPor: { id: 'adm' } });
   });
 
-  it('no deja anular una factura con cobros vigentes', async () => {
-    const { repo, service } = crear();
-    // Primero pide las salidas ligadas, después los cobros.
-    repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ factura_id: 'f1', pagado: '200.50' }]);
-    await expect(service.anular('f1', 'error', { id: 'adm' } as Usuario)).rejects.toThrow(/A-7 tiene cobros por Q200.50: anúlalos primero/);
-    expect(repo.update).not.toHaveBeenCalled();
+  it('bloquea la factura antes de sumar sus cobros', async () => {
+    const { manager, service } = preparar();
+    await service.anular('f1', 'error', admin);
+    expect(manager.findOne.mock.calls[0][1]).toMatchObject({ lock: { mode: 'pessimistic_write' } });
+    const suma = manager.query.mock.calls.findIndex(([sql]) => sql.includes('FROM cobros'));
+    expect(manager.findOne.mock.invocationCallOrder[0]).toBeLessThan(manager.query.mock.invocationCallOrder[suma]!);
   });
 
-  it('avisa si ya estaba anulada', async () => {
-    const { repo, service } = crear();
-    repo.update.mockResolvedValueOnce({ affected: 0 });
-    await expect(service.anular('f1', 'otra vez', { id: 'adm' } as Usuario)).rejects.toThrow(/ya estaba anulada/);
+  it('no deja anular con cobros vigentes, ya anulada, en mes cerrado, inexistente o sin motivo', async () => {
+    const casos = [
+      [preparar({ pagado: '200.50' }), 'error', /A-7 tiene cobros por Q200.50: anúlalos primero/],
+      [preparar({ estado: 'anulada' }), 'otra vez', /ya estaba anulada/],
+      [preparar({ cerrado: true }), 'error', /está cerrado/],
+      [preparar({ existe: false }), 'error', /no encontrada/],
+      [preparar(), '   ', /Escribe el motivo/],
+    ] as const;
+    for (const [{ manager, service }, motivo, mensaje] of casos) {
+      await expect(service.anular('f1', motivo, admin)).rejects.toThrow(mensaje);
+      expect(manager.update).not.toHaveBeenCalled();
+    }
   });
 });
 

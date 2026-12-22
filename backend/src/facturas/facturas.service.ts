@@ -261,30 +261,46 @@ export class FacturasService {
     return conPago!;
   }
 
-  /** Anula la factura: se conserva con su motivo, pero ya no cuenta como facturado. */
+  /**
+   * Anula la factura: se conserva con su motivo, pero ya no cuenta como facturado.
+   * Bloquea la factura igual que al registrar un cobro: si coinciden, el segundo espera
+   * al primero, y nunca queda una factura anulada con cobros vigentes.
+   */
   async anular(id: string, motivo: string, usuario: Usuario): Promise<Factura> {
-    const factura = await this.findOne(id);
     const texto = motivo.trim();
     if (!texto) throw new BadRequestException('Escribe el motivo de la anulación');
-    await exigirMesAbierto(this.facturasRepo.manager, factura.fecha, 'anular sus facturas');
-    if (factura.estado === EstadoFactura.VIGENTE && (factura.pagado ?? 0) > 0) {
-      throw new ConflictException(
-        `La factura ${textoFactura(factura)} tiene cobros por ${quetzales(factura.pagado!)}: anúlalos primero en Cobros a clientes`,
+    await this.facturasRepo.manager.transaction(async (manager) => {
+      const factura = await manager.findOne(Factura, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+        loadEagerRelations: false,
+      });
+      if (!factura) throw new NotFoundException(`Factura ${id} no encontrada`);
+      if (factura.estado !== EstadoFactura.VIGENTE) {
+        throw new ConflictException(`La factura ${textoFactura(factura)} ya estaba anulada`);
+      }
+      await exigirMesAbierto(manager, factura.fecha, 'anular sus facturas');
+      // Se suma después de bloquear, para ver el cobro que se haya registrado mientras se esperaba.
+      const [{ pagado }] = (await manager.query(
+        `SELECT COALESCE(SUM(monto), 0) AS pagado FROM cobros WHERE factura_id = $1 AND estado = 'vigente'`,
+        [id],
+      )) as [{ pagado: string }];
+      if (Number(pagado) > 0) {
+        throw new ConflictException(
+          `La factura ${textoFactura(factura)} tiene cobros por ${quetzales(Number(pagado))}: anúlalos primero en Cobros a clientes`,
+        );
+      }
+      await manager.update(
+        Factura,
+        { id },
+        {
+          estado: EstadoFactura.ANULADA,
+          motivoAnulacion: texto,
+          anuladaEn: new Date(),
+          anuladaPor: { id: usuario.id },
+        },
       );
-    }
-    // Condicional: si dos personas anulan a la vez, solo una gana.
-    const resultado = await this.facturasRepo.update(
-      { id, estado: EstadoFactura.VIGENTE },
-      {
-        estado: EstadoFactura.ANULADA,
-        motivoAnulacion: texto,
-        anuladaEn: new Date(),
-        anuladaPor: { id: usuario.id },
-      },
-    );
-    if (!resultado.affected) {
-      throw new ConflictException(`La factura ${textoFactura(factura)} ya estaba anulada`);
-    }
+    });
     return this.findOne(id);
   }
 }

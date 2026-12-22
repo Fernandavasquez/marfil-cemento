@@ -2034,9 +2034,46 @@
             }
           ],
           "request": {
-            "method": "DELETE",
-            "header": [],
-            "url": "{{baseUrl}}/salidas/00000000-0000-4000-8000-000000000000"
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/salidas/00000000-0000-4000-8000-000000000000/anular",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"prueba\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Anular salida sin motivo (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/salidas/00000000-0000-4000-8000-000000000000/anular",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"motivo\": \"\"\n}"
+            }
           }
         },
         {

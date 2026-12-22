@@ -66,16 +66,6 @@ export class InventarioService {
     );
   }
 
-  /** Devuelve existencia sin anotar movimiento (al anular una salida, cuyos movimientos se borran con ella). */
-  async devolver(manager: EntityManager, productoId: string, cantidad: number): Promise<void> {
-    await manager
-      .createQueryBuilder()
-      .update(Producto)
-      .set({ stock: () => 'stock + :cantidad' })
-      .where('id = :id', { id: productoId, cantidad })
-      .execute();
-  }
-
   /**
    * Registra un conteo físico: la existencia pasa a ser la contada y se anota la
    * diferencia como ajuste. Sirve para el inventario inicial y para corregir.

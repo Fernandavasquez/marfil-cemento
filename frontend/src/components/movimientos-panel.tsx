@@ -5,6 +5,8 @@ import {
   inventarioApi,
   productosApi,
   TIPOS_MOVIMIENTO,
+  esAnulacion,
+  textoMovimiento,
   type MovimientoInventario,
   type Producto,
   type TipoMovimiento,
@@ -154,8 +156,8 @@ function MovimientosPanelContenido() {
                   <td className="px-4 py-3 whitespace-nowrap max-sm:px-2 max-sm:text-xs">{formatoDia(m.fecha)}</td>
                   <td className="px-4 py-3">{m.producto.nombre}</td>
                   <td className="px-4 py-3">
-                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${ESTILO_TIPO[m.tipo]}`}>
-                      {TIPOS_MOVIMIENTO.find((t) => t.valor === m.tipo)?.texto}
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${esAnulacion(m) ? "bg-stone-200 text-stone-700" : ESTILO_TIPO[m.tipo]}`}>
+                      {textoMovimiento(m)}
                     </span>
                   </td>
                   <td className="px-4 py-3 text-stone-600 max-md:hidden">{detalleMovimiento(m)}</td>

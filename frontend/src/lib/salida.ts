@@ -12,10 +12,10 @@ export interface FilaKardexSalida {
   despues: number | null;
 }
 
-/** Lo que anotó el kárdex al registrar la salida, línea por línea. */
+/** Lo que anotó el kárdex al registrar la salida, línea por línea (sin la devolución, si se anuló). */
 export function filasKardexSalida(s: Salida, movimientos: MovimientoInventario[] | null): FilaKardexSalida[] {
   // Los movimientos llegan del más reciente al más antiguo: se toman en orden de registro.
-  const libres = [...(movimientos ?? [])].reverse();
+  const libres = (movimientos ?? []).filter((m) => m.cantidad < 0).reverse();
   return s.lineas.map((linea) => {
     const i = libres.findIndex((m) => m.producto.id === linea.producto.id && m.cantidad === -linea.cantidad);
     const j = i >= 0 ? i : libres.findIndex((m) => m.producto.id === linea.producto.id);
@@ -35,7 +35,10 @@ export function datosSalida(s: Salida): [string, string][] {
   if (s.cliente.direccion) datos.push(["Dirección", s.cliente.direccion]);
   if (s.cliente.telefono) datos.push(["Teléfono", s.cliente.telefono]);
   datos.push(["Registrado", `${formatoFecha(s.creadoEn)} · ${s.registradoPor.nombre}`]);
-  if (s.factura !== undefined) datos.push(["Factura", s.factura ? formatoFactura(s.factura) : "Sin factura"]);
+  if (s.estado === "anulada") {
+    datos.push(["Anulada", [s.anuladaEn && formatoFecha(s.anuladaEn), s.anuladaPor?.nombre].filter(Boolean).join(" · ")]);
+    datos.push(["Motivo", s.motivoAnulacion ?? ""]);
+  } else if (s.factura !== undefined) datos.push(["Factura", s.factura ? formatoFactura(s.factura) : "Sin factura"]);
   if (s.observaciones) datos.push(["Observaciones", s.observaciones]);
   return datos;
 }
@@ -66,7 +69,7 @@ export async function descargarSalidaPdf(s: Salida, filas: FilaKardexSalida[]) {
     tipo: "SALIDA",
     numero: formatoSalida(s.numero),
     subtitulo: "Salida de bodega",
-    estado: formatoDia(s.fecha),
+    estado: s.estado === "anulada" ? `ANULADA · ${formatoDia(s.fecha)}` : formatoDia(s.fecha),
     datos: datosSalida(s),
     tituloTabla: "Kárdex de la salida",
     head: ["Materia prima", "Cantidad", "Existencia antes", "Quedó en"],

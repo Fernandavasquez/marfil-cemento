@@ -43,7 +43,7 @@ export class CierresService {
       this.repo.find(),
       this.repo.manager.query(
         `SELECT mes, SUM(salidas)::int AS salidas, SUM(facturas)::int AS facturas, SUM(cobros)::int AS cobros, SUM(ajustes)::int AS ajustes FROM (
-           SELECT to_char(fecha, 'YYYY-MM') AS mes, 1 AS salidas, 0 AS facturas, 0 AS cobros, 0 AS ajustes FROM salidas
+           SELECT to_char(fecha, 'YYYY-MM') AS mes, 1 AS salidas, 0 AS facturas, 0 AS cobros, 0 AS ajustes FROM salidas WHERE estado = 'vigente'
            UNION ALL SELECT to_char(fecha, 'YYYY-MM'), 0, 1, 0, 0 FROM facturas WHERE estado = 'vigente'
            UNION ALL SELECT to_char(fecha, 'YYYY-MM'), 0, 0, 1, 0 FROM cobros WHERE estado = 'vigente'
            UNION ALL SELECT to_char(fecha, 'YYYY-MM'), 0, 0, 0, 1 FROM movimientos_inventario WHERE tipo = 'ajuste'

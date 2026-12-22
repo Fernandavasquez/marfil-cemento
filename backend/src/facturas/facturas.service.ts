@@ -119,18 +119,20 @@ export class FacturasService {
   }
 
   /**
-   * Las salidas a ligar deben existir, ser del cliente de la factura y no estar en otra
+   * Las salidas a ligar deben existir, ser del cliente de la factura, no estar anuladas ni en otra
    * factura vigente. Se bloquean para que dos facturas no tomen la misma salida a la vez.
    */
   private async revisarSalidas(manager: EntityManager, salidaIds: string[], clienteId: string) {
     if (!salidaIds.length) return;
     const filas = (await manager.query(
-      `SELECT id, numero, cliente_id FROM salidas WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      `SELECT id, numero, cliente_id, estado FROM salidas WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
       [salidaIds],
-    )) as { id: string; numero: number; cliente_id: string }[];
+    )) as { id: string; numero: number; cliente_id: string; estado: string }[];
     if (filas.length !== salidaIds.length) throw new NotFoundException('Una de las salidas ya no existe: vuelve a cargar la lista');
     const ajena = filas.find((s) => s.cliente_id !== clienteId);
     if (ajena) throw new BadRequestException(`La salida ${textoSalida(ajena.numero)} es de otro cliente`);
+    const anulada = filas.find((s) => s.estado === 'anulada');
+    if (anulada) throw new ConflictException(`La salida ${textoSalida(anulada.numero)} está anulada`);
     const facturadas = await facturasDeSalidas(manager, salidaIds);
     const ocupada = filas.find((s) => facturadas.has(s.id));
     if (ocupada) {
@@ -218,7 +220,7 @@ export class FacturasService {
       `WITH d AS (
          SELECT s.cliente_id, l.producto_id, SUM(l.cantidad) AS despachado
          FROM salidas s JOIN salidas_lineas l ON l.salida_id = s.id
-         WHERE ($1::date IS NULL OR s.fecha >= $1) AND ($2::date IS NULL OR s.fecha <= $2)
+         WHERE s.estado = 'vigente' AND ($1::date IS NULL OR s.fecha >= $1) AND ($2::date IS NULL OR s.fecha <= $2)
            AND ($3::uuid IS NULL OR s.cliente_id = $3)
          GROUP BY 1, 2
        ), f AS (

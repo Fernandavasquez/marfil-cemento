@@ -26,6 +26,7 @@ export function SalidaVista({ salida: s, onCerrar, acciones }: { salida: Salida;
     };
   }, [s.id]);
 
+  const anulada = s.estado === "anulada";
   const cargandoKardex = !movimientos && !error;
   const filas = filasKardexSalida(s, movimientos);
   const numero = (v: number | null) => (v === null ? (cargandoKardex ? "…" : "—") : formatoCantidad(v));
@@ -36,7 +37,12 @@ export function SalidaVista({ salida: s, onCerrar, acciones }: { salida: Salida;
       tipo="SALIDA"
       numero={formatoSalida(s.numero)}
       subtitulo="Salida de bodega"
-      estado={<span className="text-sm text-stone-600">{formatoDia(s.fecha)}</span>}
+      estado={
+        <span className="flex items-center gap-2 text-sm text-stone-600">
+          {anulada && <span className="rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">Anulada</span>}
+          {formatoDia(s.fecha)}
+        </span>
+      }
       datos={datosSalida(s)}
       datosMono={["NIT"]}
       acciones={acciones}
@@ -48,7 +54,7 @@ export function SalidaVista({ salida: s, onCerrar, acciones }: { salida: Salida;
     >
       <div className="mb-2 flex items-baseline justify-between">
         <h3 className="font-semibold">Kárdex de la salida</h3>
-        <span className="text-xs text-stone-500">Lo que salió de bodega</span>
+        <span className="text-xs text-stone-500">{anulada ? "Lo que se había registrado; ya regresó a la existencia" : "Lo que salió de bodega"}</span>
       </div>
       <div className="overflow-x-auto">
         <table className="w-full border-collapse text-sm">

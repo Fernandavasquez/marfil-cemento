@@ -23,9 +23,9 @@ const crear = (cliente = { id: 'c1', nombre: 'Ferretería', activo: true }) => {
     query: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
     create: vi.fn((_: unknown, d: object) => d),
     save: vi.fn(async (d: object) => ({ ...d, id: 's1' })),
-    findOne: vi.fn(async (..._args: unknown[]) => ({ id: 's1', numero: 8, fecha: '2026-12-10' })),
+    findOne: vi.fn(async (..._args: unknown[]): Promise<object | null> => ({ id: 's1', numero: 8, fecha: '2026-12-10', estado: 'vigente' })),
     find: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
-    delete: vi.fn(async (..._args: unknown[]) => ({})),
+    update: vi.fn(async (..._args: unknown[]) => ({})),
   };
   const repo = {
     findOne: vi.fn(async () => ({ id: 's1' })),
@@ -98,12 +98,42 @@ describe('mes cerrado', () => {
   });
 });
 
-describe('salida facturada', () => {
-  it('no deja anular una salida que ya está en una factura vigente', async () => {
-    const { manager, service } = crear();
+describe('SalidasService.anular', () => {
+  const admin = { id: 'adm' } as Usuario;
+
+  it('la conserva con su motivo y devuelve la existencia con la fecha de la salida', async () => {
+    const { manager, inventario, service } = crear();
+    manager.find.mockResolvedValueOnce([{ producto: { id: 'b' }, cantidad: 5 }, { producto: { id: 'a' }, cantidad: 40 }]);
+    await service.anular('s1', '  Cliente equivocado ', admin);
+    expect(manager.findOne.mock.calls[0][1]).toMatchObject({ lock: { mode: 'pessimistic_write' } });
+    expect(manager.update.mock.calls[0][2]).toMatchObject({ estado: 'anulada', motivoAnulacion: 'Cliente equivocado', anuladaPor: { id: 'adm' } });
+    expect(inventario.mover.mock.calls.map((c) => c[1])).toEqual([
+      expect.objectContaining({ productoId: 'a', cantidad: 40, tipo: 'salida', fecha: '2026-12-10', salidaId: 's1', motivo: 'Cliente equivocado' }),
+      expect.objectContaining({ productoId: 'b', cantidad: 5 }),
+    ]);
+  });
+
+  it('no deja anular si está facturada, ya anulada, en mes cerrado, no existe o falta el motivo', async () => {
+    const facturada = crear();
     // 1.º consulta: mes abierto; 2.º: la factura que la cobra.
-    manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ salida_id: 's1', id: 'f1', serie: 'A', numero: '45' }]);
-    await expect(service.remove('s1')).rejects.toThrow(/S-000008 ya está en la factura A-45: anula primero la factura/);
-    expect(manager.delete).not.toHaveBeenCalled();
+    facturada.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ salida_id: 's1', id: 'f1', serie: 'A', numero: '45' }]);
+    const anulada = crear();
+    anulada.manager.findOne.mockResolvedValueOnce({ id: 's1', numero: 8, fecha: '2026-12-10', estado: 'anulada' });
+    const cerrado = crear();
+    cerrado.manager.query.mockResolvedValueOnce([{}]);
+    const inexistente = crear();
+    inexistente.manager.findOne.mockResolvedValueOnce(null);
+    const casos = [
+      [facturada, 'error', /S-000008 ya está en la factura A-45: anula primero la factura/],
+      [anulada, 'error', /S-000008 ya estaba anulada/],
+      [cerrado, 'error', /está cerrado/],
+      [inexistente, 'error', /no encontrada/],
+      [crear(), '  ', /Escribe el motivo/],
+    ] as const;
+    for (const [{ manager, inventario, service }, motivo, mensaje] of casos) {
+      await expect(service.anular('s1', motivo, admin)).rejects.toThrow(mensaje);
+      expect(manager.update).not.toHaveBeenCalled();
+      expect(inventario.mover).not.toHaveBeenCalled();
+    }
   });
 });

@@ -8,12 +8,13 @@ import {
   salidasApi,
   textoUnidad,
   type Cliente,
+  type EstadoSalida,
   type Producto,
   type Salida,
 } from "@/lib/api";
 import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoSalida, hoyLocal } from "@/lib/formato";
 import { reporteSalidas } from "@/lib/reportes";
-import { useConfirmar } from "./confirmar-dialogo";
+import { AnularSalidaDialogo } from "./anular-salida-dialogo";
 import { ComboBuscar } from "./combo-buscar";
 import { ExportarBoton } from "./exportar-boton";
 import { SalidaVista } from "./salida-vista";
@@ -50,8 +51,8 @@ function SalidasPanelContenido() {
   const usuario = useUsuario();
   const puedeRegistrar = usuario?.rol === "admin" || usuario?.rol === "bodeguero";
   const puedeAnular = usuario?.rol === "admin";
-  const [confirmar, dialogo] = useConfirmar();
-  // La ficha se busca en la lista actual: si se anula, se cierra sola.
+  const [anulando, setAnulando] = useState<Salida | null>(null);
+  // La ficha se busca en la lista actual, para mostrar siempre lo último.
   const [viendoId, setViendoId] = useState<string | null>(null);
 
   const [salidas, setSalidas] = useState<Salida[]>([]);
@@ -73,15 +74,16 @@ function SalidasPanelContenido() {
   const [hasta, setHasta] = useState("");
   const [filtroCliente, setFiltroCliente] = useState("");
   const [facturada, setFacturada] = useState<"" | "si" | "no">("");
+  const [estado, setEstado] = useState<EstadoSalida | "">("");
 
   const cargarSalidas = useCallback(async () => {
     try {
-      setSalidas(await salidasApi.listar({ desde, hasta, clienteId: filtroCliente, facturada: facturada || undefined }));
+      setSalidas(await salidasApi.listar({ desde, hasta, clienteId: filtroCliente, facturada: facturada || undefined, estado: estado || undefined }));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al cargar las salidas");
     }
-  }, [desde, hasta, filtroCliente, facturada]);
+  }, [desde, hasta, filtroCliente, facturada, estado]);
 
   const cargarProductos = useCallback(async () => {
     try {
@@ -94,7 +96,7 @@ function SalidasPanelContenido() {
   useEffect(() => {
     let activo = true;
     salidasApi
-      .listar({ desde, hasta, clienteId: filtroCliente, facturada: facturada || undefined })
+      .listar({ desde, hasta, clienteId: filtroCliente, facturada: facturada || undefined, estado: estado || undefined })
       .then((data) => {
         if (activo) {
           setSalidas(data);
@@ -110,7 +112,7 @@ function SalidasPanelContenido() {
     return () => {
       activo = false;
     };
-  }, [desde, hasta, filtroCliente, facturada]);
+  }, [desde, hasta, filtroCliente, facturada, estado]);
 
   useEffect(() => {
     let activo = true;
@@ -172,34 +174,11 @@ function SalidasPanelContenido() {
     }
   }
 
-  async function anular(s: Salida) {
-    const ok = await confirmar({
-      titulo: `Anular la salida ${formatoSalida(s.numero)}`,
-      mensaje: (
-        <>
-          Se borrará la salida de <strong>{s.cliente.nombre}</strong> del {formatoDia(s.fecha)} y su materia prima
-          regresará a la existencia. Úsalo solo si se registró por error. No se puede deshacer.
-        </>
-      ),
-      confirmar: "Anular salida",
-      peligro: true,
-    });
-    if (!ok) return;
-    try {
-      await salidasApi.anular(s.id);
-      setError(null);
-      setExito(`Salida ${formatoSalida(s.numero)} anulada; la existencia se devolvió.`);
-      await Promise.all([cargarSalidas(), cargarProductos()]);
-    } catch (e) {
-      setExito(null);
-      setError(e instanceof Error ? e.message : "Error al anular");
-    }
-  }
-
   const filtrosTexto = [
     desde || hasta ? `Fechas: ${desde ? formatoDia(desde) : "inicio"} a ${hasta ? formatoDia(hasta) : "hoy"}` : "",
     filtroCliente ? `Cliente: ${clientes.find((c) => c.id === filtroCliente)?.nombre ?? ""}` : "",
     facturada ? `Factura: ${facturada === "no" ? "Sin factura" : "Facturadas"}` : "",
+    estado ? `Estado: ${estado === "vigente" ? "Vigentes" : "Anuladas"}` : "",
   ].filter(Boolean);
 
   const input =
@@ -208,7 +187,18 @@ function SalidasPanelContenido() {
 
   return (
     <div className="flex flex-col gap-8">
-      {dialogo}
+      {anulando && (
+        <AnularSalidaDialogo
+          salida={anulando}
+          onCerrar={() => setAnulando(null)}
+          onAnulada={async (s) => {
+            setAnulando(null);
+            setError(null);
+            setExito(`Salida ${formatoSalida(s.numero)} anulada; la existencia se devolvió.`);
+            await Promise.all([cargarSalidas(), cargarProductos()]);
+          }}
+        />
+      )}
       {puedeRegistrar && (
         <section className="rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
           <h2 className="mb-4 text-lg font-semibold">Nueva salida</h2>
@@ -387,6 +377,14 @@ function SalidasPanelContenido() {
               <option value="si">Facturadas</option>
             </select>
           </label>
+          <label className={etiqueta}>
+            Estado
+            <select value={estado} onChange={(e) => setEstado(e.target.value as EstadoSalida | "")} className={input}>
+              <option value="">Todas</option>
+              <option value="vigente">Vigentes</option>
+              <option value="anulada">Anuladas</option>
+            </select>
+          </label>
           <ExportarBoton cantidad={salidas.length} reporte={() => reporteSalidas(salidas, filtrosTexto)} />
         </div>
 
@@ -397,8 +395,8 @@ function SalidasPanelContenido() {
               salida={viendo}
               onCerrar={() => setViendoId(null)}
               acciones={
-                puedeAnular ? (
-                  <button type="button" onClick={() => anular(viendo)} className="text-xs text-red-600 hover:underline">
+                puedeAnular && viendo.estado === "vigente" ? (
+                  <button type="button" onClick={() => setAnulando(viendo)} className="text-xs text-red-600 hover:underline">
                     Anular
                   </button>
                 ) : undefined
@@ -429,17 +427,22 @@ function SalidasPanelContenido() {
               ) : (
                 salidas.map((s) => {
                   const [primera, ...resto] = s.lineas;
+                  const anulada = s.estado === "anulada";
                   return (
                     <tr
                       key={s.id}
                       onClick={() => setViendoId(s.id)}
                       title="Ver la ficha de la salida"
-                      className="cursor-pointer border-b border-stone-100 last:border-0 hover:bg-amber-50/60"
+                      className={`cursor-pointer border-b border-stone-100 last:border-0 hover:bg-amber-50/60 ${anulada ? "text-stone-400" : ""}`}
                     >
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="font-mono font-medium">{formatoSalida(s.numero)}</div>
+                        <div className={`font-mono font-medium ${anulada ? "line-through" : ""}`}>{formatoSalida(s.numero)}</div>
                         <div className="text-xs text-stone-500">{formatoDia(s.fecha)}</div>
-                        {s.factura ? (
+                        {anulada ? (
+                          <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-600" title={s.motivoAnulacion ?? undefined}>
+                            Anulada
+                          </span>
+                        ) : s.factura ? (
                           <span className="mt-1 inline-block rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800" title="Factura que cobra esta salida">
                             Factura {formatoFactura(s.factura)}
                           </span>
@@ -466,8 +469,8 @@ function SalidasPanelContenido() {
                       {/* Los botones de la fila no abren la ficha. */}
                       <td className="px-4 py-3 text-right whitespace-nowrap max-sm:hidden" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-end gap-3">
-                          {puedeAnular && (
-                            <button type="button" onClick={() => anular(s)} className="text-xs text-red-600 hover:underline">
+                          {puedeAnular && !anulada && (
+                            <button type="button" onClick={() => setAnulando(s)} className="text-xs text-red-600 hover:underline">
                               Anular
                             </button>
                           )}

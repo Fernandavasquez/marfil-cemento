@@ -43,7 +43,7 @@ export const ACCIONES: Record<string, Accion> = {
   'PATCH /productos/:id': { modulo: 'Materia prima', accion: 'Editó materia prima' },
   'DELETE /productos/:id': { modulo: 'Materia prima', accion: 'Eliminó materia prima' },
   'POST /salidas': { modulo: 'Salidas de bodega', accion: 'Registró una salida' },
-  'DELETE /salidas/:id': { modulo: 'Salidas de bodega', accion: 'Anuló una salida' },
+  'POST /salidas/:id/anular': { modulo: 'Salidas de bodega', accion: 'Anuló una salida' },
   'POST /usuarios': { modulo: 'Usuarios', accion: 'Creó un usuario' },
   'PATCH /usuarios/:id': { modulo: 'Usuarios', accion: 'Editó un usuario' },
   'DELETE /usuarios/:id': { modulo: 'Usuarios', accion: 'Eliminó un usuario' },
@@ -109,9 +109,6 @@ export function detalleDe(clave: string, cuerpo: Datos): string {
  * consulta que describe el documento antes de borrarlo. Devuelve una columna "ref".
  */
 export const ANTES_DE_BORRAR: Record<string, string> = {
-  'DELETE /salidas/:id': `SELECT 'Salida S-' || lpad(s.numero::text, 6, '0') || ' · ' || c.nombre || ' · ' || to_char(s.fecha, 'DD/MM/YYYY')
-      || ' · ' || (SELECT COUNT(*) FROM salidas_lineas l WHERE l.salida_id = s.id) || ' líneas' AS ref
-    FROM salidas s JOIN clientes c ON c.id = s.cliente_id WHERE s.id = $1`,
   'DELETE /notas-entrada/:id': `SELECT 'Pedido ' || numero_pedido || ' · Q' || to_char(total, 'FM999,999,990.00') AS ref FROM notas_entrada WHERE id = $1`,
   'DELETE /productos/:id': `SELECT codigo || ' · ' || nombre AS ref FROM productos WHERE id = $1`,
   'DELETE /clientes/:id': `SELECT nombre || ' · NIT ' || nit AS ref FROM clientes WHERE id = $1`,

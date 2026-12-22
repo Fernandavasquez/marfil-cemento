@@ -410,6 +410,8 @@ export interface LineaSalida {
   cantidad: number;
 }
 
+export type EstadoSalida = "vigente" | "anulada";
+
 export interface Salida {
   id: string;
   /** Correlativo; se muestra como S-000001. */
@@ -421,6 +423,10 @@ export interface Salida {
   observaciones: string | null;
   registradoPor: Pick<Usuario, "id" | "nombre">;
   creadoEn: string;
+  estado: EstadoSalida;
+  motivoAnulacion: string | null;
+  anuladaEn: string | null;
+  anuladaPor: Pick<Usuario, "id" | "nombre"> | null;
   /** Factura vigente que la cobra; null si falta facturarla. */
   factura?: { id: string; serie: string; numero: string } | null;
 }
@@ -445,14 +451,18 @@ const consulta = (filtro: object) => {
 };
 
 export const salidasApi = {
-  listar: (filtro: FiltroFechas & { clienteId?: string; facturada?: "si" | "no" } = {}) =>
+  listar: (filtro: FiltroFechas & { clienteId?: string; facturada?: "si" | "no"; estado?: EstadoSalida } = {}) =>
     request<Salida[]>(`/salidas${consulta(filtro)}`),
   crear: (data: NuevaSalida) =>
     request<Salida>("/salidas", {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  anular: (id: string) => request<void>(`/salidas/${id}`, { method: "DELETE" }),
+  anular: (id: string, motivo: string) =>
+    request<Salida>(`/salidas/${id}/anular`, {
+      method: "POST",
+      body: JSON.stringify({ motivo }),
+    }),
 };
 
 export type TipoMovimiento = "ajuste" | "compra" | "salida";
@@ -462,6 +472,12 @@ export const TIPOS_MOVIMIENTO: { valor: TipoMovimiento; texto: string }[] = [
   { valor: "salida", texto: "Salida de bodega" },
   { valor: "ajuste", texto: "Ajuste (conteo)" },
 ];
+
+/** Una salida con cantidad positiva es la devolución que quedó al anularla. */
+export const esAnulacion = (m: Pick<MovimientoInventario, "tipo" | "cantidad">) => m.tipo === "salida" && m.cantidad > 0;
+
+export const textoMovimiento = (m: Pick<MovimientoInventario, "tipo" | "cantidad">) =>
+  esAnulacion(m) ? "Anulación de salida" : (TIPOS_MOVIMIENTO.find((t) => t.valor === m.tipo)?.texto ?? m.tipo);
 
 export interface MovimientoInventario {
   id: string;

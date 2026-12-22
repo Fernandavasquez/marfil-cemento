@@ -9,6 +9,7 @@ import {
   productosApi,
   resumenFacturacionApi,
   salidasApi,
+  esAnulacion,
   type Factura,
   type MovimientoInventario,
   type NotaEntrada,
@@ -74,7 +75,7 @@ export function InicioPanel() {
     Promise.all([
       productosApi.listar(),
       ROLES_NOTAS.includes(rol) ? notasEntradaApi.listar() : Promise.resolve(null),
-      salidasApi.listar({ desde: inicioMes }),
+      salidasApi.listar({ desde: inicioMes, estado: "vigente" }),
       veFacturas ? facturasApi.listar({ desde: inicioMes, estado: "vigente" }) : Promise.resolve(null),
       veFacturas ? resumenFacturacionApi.ver() : Promise.resolve(null),
       inventarioApi.movimientos({ desde: hace30 }),
@@ -366,7 +367,7 @@ const TIPOS = {
 } as const;
 
 function FilaMovimiento({ m }: { m: MovimientoInventario }) {
-  const tipo = TIPOS[m.tipo];
+  const tipo = esAnulacion(m) ? { texto: "Anulada", clase: TIPOS.salida.clase } : TIPOS[m.tipo];
   const origen = m.nota
     ? `Pedido ${m.nota.numeroPedido}`
     : m.salida

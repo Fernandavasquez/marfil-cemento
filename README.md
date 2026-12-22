@@ -104,9 +104,9 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/clientes`       | Agregar cliente: nombre, NIT (solo números con K opcional, o C/F; no se repite salvo C/F), teléfono y dirección opcionales (admin, secretaria, vendedor, caja) |
 | PATCH  | `/api/clientes/:id`   | Editar o activar/desactivar cliente (admin, secretaria, vendedor, caja) |
 | DELETE | `/api/clientes/:id`   | Eliminar cliente sin salidas ni facturas (admin) |
-| GET    | `/api/salidas`        | Listar salidas de bodega, cada una con la factura vigente que la cobra (o `null`); filtros `desde`, `hasta` (AAAA-MM-DD), `clienteId` y `facturada` (`si`/`no`) (todos los roles) |
+| GET    | `/api/salidas`        | Listar salidas de bodega, cada una con la factura vigente que la cobra (o `null`); filtros `desde`, `hasta` (AAAA-MM-DD), `clienteId` `facturada` (`si`/`no`; `no` deja fuera las anuladas) y `estado` (vigente/anulada) (todos los roles) |
 | POST   | `/api/salidas`        | Registrar salida: fecha, cliente y materia prima con cantidad; resta la existencia y no deja quedar en negativo (admin, bodeguero) |
-| DELETE | `/api/salidas/:id`    | Anular una salida registrada por error; devuelve la existencia; no se puede si ya está en una factura vigente (admin) |
+| POST   | `/api/salidas/:id/anular` | Anular con motivo una salida registrada por error: se conserva, devuelve la existencia y el kárdex anota la devolución; no se puede si ya está en una factura vigente (admin) |
 | GET    | `/api/inventario/movimientos` | Kárdex: compras (pedidos liberados), salidas y ajustes con la existencia resultante; filtros `productoId`, `tipo`, `notaId` (el kárdex de un pedido), `salidaId` (el de una salida), `desde`, `hasta` (todos los roles) |
 | POST   | `/api/inventario/ajustes`     | Conteo físico: la existencia pasa a la contada y se anota la diferencia (inventario inicial o corrección) (admin) |
 | GET    | `/api/facturas`       | Listar facturas a clientes; filtros `desde`, `hasta`, `clienteId` y `estado` (vigente/anulada) (admin, secretaria, vendedor, caja) |

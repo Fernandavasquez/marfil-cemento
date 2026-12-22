@@ -13,6 +13,12 @@ import { Cliente } from '../../clientes/entities/cliente.entity.js';
 import { Usuario } from '../../usuarios/entities/usuario.entity.js';
 import { SalidaLinea } from './salida-linea.entity.js';
 
+export enum EstadoSalida {
+  VIGENTE = 'vigente',
+  /** Anulada: se conserva con su motivo, pero su materia prima regresó a la existencia. */
+  ANULADA = 'anulada',
+}
+
 /** Material que sale de bodega hacia un cliente (despacho). Lo registra el bodeguero. */
 @Entity('salidas')
 export class Salida {
@@ -37,6 +43,19 @@ export class Salida {
 
   @Column({ type: 'varchar', length: 300, nullable: true })
   observaciones: string | null;
+
+  @Column({ type: 'enum', enum: EstadoSalida, default: EstadoSalida.VIGENTE })
+  estado: EstadoSalida;
+
+  @Column({ name: 'motivo_anulacion', type: 'varchar', length: 200, nullable: true })
+  motivoAnulacion: string | null;
+
+  @Column({ name: 'anulada_en', type: 'timestamptz', nullable: true })
+  anuladaEn: Date | null;
+
+  @ManyToOne(() => Usuario, { nullable: true, eager: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'anulada_por_id' })
+  anuladaPor: Usuario | null;
 
   /** Factura vigente que la cobra (no es columna: la agrega el servicio). */
   factura?: { id: string; serie: string; numero: string } | null;

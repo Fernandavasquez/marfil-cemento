@@ -10,7 +10,8 @@ import {
   type LineaSalida,
   type MovimientoInventario,
   type Salida,
-  TIPOS_MOVIMIENTO,
+  esAnulacion,
+  textoMovimiento,
   type Categoria,
   type LineaNotaEntrada,
   type NotaEntrada,
@@ -193,26 +194,30 @@ export function reporteClientes(clientes: Cliente[]): Reporte<Cliente> {
   };
 }
 
-/** Salidas: el Excel lleva una fila por materia prima; el PDF, una fila por salida. */
+/** Salidas: el Excel lleva una fila por materia prima; el PDF, una fila por salida. Las anuladas no suman. */
 export function reporteSalidas(
   salidas: Salida[],
   filtros: string[],
 ): Reporte<{ salida: Salida; linea: LineaSalida }, Salida> {
+  const vigente = (s: Salida) => s.estado === "vigente";
   return {
     titulo: "Salidas de bodega",
     archivo: "salidas-bodega",
-    filtros,
+    filtros: [...filtros, ...(salidas.some((s) => !vigente(s)) ? ["Las anuladas no suman en los totales"] : [])],
     excel: {
       filas: salidas.flatMap((salida) => salida.lineas.map((linea) => ({ salida, linea }))),
       columnas: [
         { titulo: "N.º de salida", valor: (f) => formatoSalida(f.salida.numero), ancho: 13 },
         { titulo: "Fecha", valor: (f) => formatoDia(f.salida.fecha), ancho: 12 },
+        { titulo: "Estado", valor: (f) => (vigente(f.salida) ? "Vigente" : "Anulada"), ancho: 10 },
         { titulo: "Cliente", valor: (f) => f.salida.cliente.nombre, ancho: 30 },
         { titulo: "NIT", valor: (f) => formatoNit(f.salida.cliente.nit), ancho: 14 },
         { titulo: "Código", valor: (f) => f.linea.producto.codigo, ancho: 10 },
         { titulo: "Materia prima", valor: (f) => f.linea.producto.nombre, ancho: 28 },
-        { titulo: "Cantidad", valor: (f) => f.linea.cantidad, tipo: "numero", ancho: 10, total: true },
-        { titulo: "Factura", valor: (f) => (f.salida.factura ? formatoFactura(f.salida.factura) : "Sin factura"), ancho: 14 },
+        { titulo: "Cantidad", valor: (f) => (vigente(f.salida) ? f.linea.cantidad : null), tipo: "numero", ancho: 10, total: true },
+        { titulo: "Cantidad anulada", valor: (f) => (vigente(f.salida) ? null : f.linea.cantidad), tipo: "numero", ancho: 16 },
+        { titulo: "Factura", valor: (f) => (f.salida.factura ? formatoFactura(f.salida.factura) : vigente(f.salida) ? "Sin factura" : ""), ancho: 14 },
+        { titulo: "Motivo de anulación", valor: (f) => f.salida.motivoAnulacion, ancho: 30 },
         { titulo: "Observaciones", valor: (f) => f.salida.observaciones, ancho: 30 },
         { titulo: "Registró", valor: (f) => f.salida.registradoPor.nombre, ancho: 18 },
       ],
@@ -220,25 +225,26 @@ export function reporteSalidas(
     pdf: {
       filas: salidas,
       columnas: [
-        { titulo: "Salida", valor: (s) => `${formatoSalida(s.numero)}\n${formatoDia(s.fecha)}` },
+        { titulo: "Salida", valor: (s) => `${formatoSalida(s.numero)}\n${formatoDia(s.fecha)}${vigente(s) ? "" : "\nANULADA"}` },
         { titulo: "Cliente", valor: (s) => `${s.cliente.nombre}\nNIT ${formatoNit(s.cliente.nit)}` },
         {
           titulo: "Materia prima",
           valor: (s) => s.lineas.map((l) => `${formatoCantidad(l.cantidad)} · ${l.producto.nombre}`).join("\n"),
         },
-        { titulo: "Observaciones", valor: (s) => s.observaciones ?? "" },
+        { titulo: "Observaciones", valor: (s) => [s.observaciones, s.motivoAnulacion && `Motivo de anulación: ${s.motivoAnulacion}`].filter(Boolean).join("\n") },
         { titulo: "Registró", valor: (s) => s.registradoPor.nombre },
       ],
     },
   };
 }
 
-const textoTipo = (t: MovimientoInventario["tipo"]) => TIPOS_MOVIMIENTO.find((x) => x.valor === t)?.texto ?? t;
-
 /** Detalle de un movimiento: de qué pedido, salida o conteo viene. */
 export function detalleMovimiento(m: MovimientoInventario): string {
   if (m.nota) return `Pedido ${m.nota.numeroPedido}`;
-  if (m.salida) return `${formatoSalida(m.salida.numero)} · ${m.salida.cliente.nombre}`;
+  if (m.salida) {
+    const salida = `${formatoSalida(m.salida.numero)} · ${m.salida.cliente.nombre}`;
+    return esAnulacion(m) && m.motivo ? `${salida} · ${m.motivo}` : salida;
+  }
   return m.motivo ?? "";
 }
 
@@ -253,7 +259,7 @@ export function reporteMovimientos(movimientos: MovimientoInventario[], filtros:
         { titulo: "Fecha", valor: (m) => formatoDia(m.fecha), ancho: 12 },
         { titulo: "Código", valor: (m) => m.producto.codigo, ancho: 10 },
         { titulo: "Materia prima", valor: (m) => m.producto.nombre, ancho: 28 },
-        { titulo: "Tipo", valor: (m) => textoTipo(m.tipo), ancho: 24 },
+        { titulo: "Tipo", valor: (m) => textoMovimiento(m), ancho: 24 },
         { titulo: "Detalle", valor: (m) => detalleMovimiento(m), ancho: 34 },
         { titulo: "Entra", valor: (m) => (m.cantidad > 0 ? m.cantidad : null), tipo: "numero", ancho: 10, total: true },
         { titulo: "Sale", valor: (m) => (m.cantidad < 0 ? -m.cantidad : null), tipo: "numero", ancho: 10, total: true },

@@ -229,6 +229,10 @@ describe('facturas ligadas a salidas', () => {
     await expect(ocupada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/S-000003 ya está en la factura B-12/);
     expect(ocupada.repo.save).not.toHaveBeenCalled();
 
+    const anulada = crear();
+    anulada.repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...salida('s1', 'c1', 5), estado: 'anulada' }]);
+    await expect(anulada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/S-000005 está anulada/);
+
     const borrada = crear();
     borrada.repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // mes abierto; ninguna salida
     await expect(borrada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/ya no existe/);

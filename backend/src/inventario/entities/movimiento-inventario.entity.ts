@@ -18,7 +18,7 @@ export enum TipoMovimiento {
   AJUSTE = 'ajuste',
   /** Entrada por un pedido de Cementos Progreso liberado. */
   COMPRA = 'compra',
-  /** Salida de bodega a un cliente. */
+  /** Salida de bodega a un cliente; con cantidad positiva, la devolución al anularla. */
   SALIDA = 'salida',
 }
 
@@ -52,8 +52,7 @@ export class MovimientoInventario {
   @JoinColumn({ name: 'nota_id' })
   nota: Relation<NotaEntrada> | null;
 
-  /** Al anular una salida se borran sus movimientos. */
-  @ManyToOne(() => Salida, { nullable: true, onDelete: 'CASCADE' })
+  @ManyToOne(() => Salida, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'salida_id' })
   salida: Relation<Salida> | null;
 

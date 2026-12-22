@@ -13,7 +13,7 @@ import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import type { CreateSalidaDto } from './dto/create-salida.dto.js';
 import type { FiltroSalidasDto } from './dto/filtro-salidas.dto.js';
 import { SalidaLinea } from './entities/salida-linea.entity.js';
-import { Salida } from './entities/salida.entity.js';
+import { EstadoSalida, Salida } from './entities/salida.entity.js';
 
 @Injectable()
 export class SalidasService {
@@ -77,6 +77,7 @@ export class SalidasService {
   async findAll(filtro: FiltroSalidasDto = {}): Promise<Salida[]> {
     const where: FindOptionsWhere<Salida> = {};
     if (filtro.clienteId) where.cliente = { id: filtro.clienteId };
+    if (filtro.estado) where.estado = filtro.estado;
     if (filtro.desde && filtro.hasta) where.fecha = Between(filtro.desde, filtro.hasta);
     else if (filtro.desde) where.fecha = MoreThanOrEqual(filtro.desde);
     else if (filtro.hasta) where.fecha = LessThanOrEqual(filtro.hasta);
@@ -87,7 +88,7 @@ export class SalidasService {
       }),
     );
     if (filtro.facturada === 'si') return salidas.filter((s) => s.factura);
-    if (filtro.facturada === 'no') return salidas.filter((s) => !s.factura);
+    if (filtro.facturada === 'no') return salidas.filter((s) => !s.factura && s.estado === EstadoSalida.VIGENTE);
     return salidas;
   }
 
@@ -105,26 +106,50 @@ export class SalidasService {
     return conFactura!;
   }
 
-  /** Anula una salida registrada por error: la borra junto con sus movimientos y devuelve la existencia. */
-  async remove(id: string): Promise<void> {
+  /**
+   * Anula una salida registrada por error: se conserva con su motivo y su materia prima
+   * regresa a la existencia. En el kárdex queda la salida y, aparte, su devolución, con la
+   * misma fecha de la salida para que las ventas de ese mes queden como si no hubiera salido.
+   */
+  async anular(id: string, motivo: string, usuario: Usuario): Promise<Salida> {
+    const texto = motivo.trim();
+    if (!texto) throw new BadRequestException('Escribe el motivo de la anulación');
     await this.salidasRepo.manager.transaction(async (manager) => {
+      // Bloquea la fila: dos anulaciones a la vez no devuelven la existencia dos veces,
+      // ni se cruza con una factura que la esté tomando.
       const salida = await manager.findOne(Salida, {
         where: { id },
         lock: { mode: 'pessimistic_write' },
         loadEagerRelations: false,
       });
       if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
+      if (salida.estado === EstadoSalida.ANULADA) {
+        throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya estaba anulada`);
+      }
       await exigirMesAbierto(manager, salida.fecha, 'anular sus salidas');
       const factura = (await facturasDeSalidas(manager, [id])).get(id);
       if (factura) {
-        const texto = factura.serie ? `${factura.serie}-${factura.numero}` : factura.numero;
-        throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya está en la factura ${texto}: anula primero la factura`);
+        const numero = factura.serie ? `${factura.serie}-${factura.numero}` : factura.numero;
+        throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya está en la factura ${numero}: anula primero la factura`);
       }
+      await manager.update(
+        Salida,
+        { id },
+        { estado: EstadoSalida.ANULADA, motivoAnulacion: texto, anuladaEn: new Date(), anuladaPor: { id: usuario.id } },
+      );
       const lineas = await manager.find(SalidaLinea, { where: { salida: { id } } });
-      await manager.delete(Salida, { id });
       for (const linea of [...lineas].sort((a, b) => a.producto.id.localeCompare(b.producto.id))) {
-        await this.inventario.devolver(manager, linea.producto.id, linea.cantidad);
+        await this.inventario.mover(manager, {
+          productoId: linea.producto.id,
+          cantidad: linea.cantidad,
+          tipo: TipoMovimiento.SALIDA,
+          fecha: salida.fecha,
+          usuario,
+          salidaId: id,
+          motivo: texto,
+        });
       }
     });
+    return this.findOne(id);
   }
 }

@@ -443,6 +443,9 @@ function Contenido() {
                                   {primera ? (resto.length ? `${primera.producto.nombre} y ${resto.length} más` : primera.producto.nombre) : "—"} ·{" "}
                                   {formatoCantidad(avanceFactura(sal).total)} unidades · {formatoQuetzales(sal.total)}
                                 </span>
+                                {sal.anticipo > 0 && (
+                                  <span className="block text-xs text-green-800">Ya pagó {formatoQuetzales(sal.anticipo)}: se aplica a la factura al guardar</span>
+                                )}
                                 {avanceFactura(sal).parcial && (
                                   <span className="block text-xs font-medium text-amber-800">
                                     Facturado {formatoCantidad(avanceFactura(sal).facturado)}, faltan {formatoCantidad(avanceFactura(sal).falta)}

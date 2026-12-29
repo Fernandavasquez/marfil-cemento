@@ -431,6 +431,9 @@ export interface LineaSalida {
 
 export type EstadoSalida = "vigente" | "anulada";
 
+/** Cómo paga el cliente; crédito: se lo lleva sin pagar nada. */
+export type FormaPagoSalida = "efectivo" | "cheque" | "deposito" | "transferencia" | "credito";
+
 export interface Salida {
   id: string;
   /** Correlativo; se muestra como S-000001. */
@@ -451,6 +454,12 @@ export interface Salida {
   precioEstimado: boolean;
   /** false: el cliente no quiso factura; se cobra la salida directamente. */
   conFactura: boolean;
+  /** null en las salidas registradas antes de pedirla. */
+  formaPago: FormaPagoSalida | null;
+  /** Pagado al salir el material (y después, si es sin factura). */
+  pagado: number;
+  /** De lo pagado, lo que todavía no pasa a una factura. */
+  anticipo: number;
   /** Facturas vigentes que la cobran, completa o por partes. */
   facturas: { id: string; serie: string; numero: string }[];
 }
@@ -460,6 +469,9 @@ export interface NuevaSalida {
   clienteId: string;
   lineas: { productoId: string; cantidad: number; precioUnitario: number }[];
   conFactura: boolean;
+  formaPago: FormaPagoSalida;
+  /** Lo que paga ahora: todo o una parte. */
+  pago?: { monto: number; bancoId?: string; referencia?: string };
   observaciones?: string;
 }
 
@@ -589,11 +601,11 @@ export interface NuevaFactura {
 export type FormaCobro = "efectivo" | "deposito" | "transferencia" | "cheque";
 export type EstadoCobro = "vigente" | "anulado";
 
-/** Pago o abono de un cliente a una factura o a una salida sin factura (una de las dos viene en null). */
+/** Pago o abono de un cliente a una factura o a una salida (una de las dos viene en null). Si la salida es con factura, es un anticipo. */
 export interface Cobro {
   id: string;
   factura: (Pick<Factura, "id" | "serie" | "numero" | "fecha" | "total" | "estado"> & { cliente: Cliente }) | null;
-  salida: (Pick<Salida, "id" | "numero" | "fecha" | "estado"> & { cliente: Cliente }) | null;
+  salida: (Pick<Salida, "id" | "numero" | "fecha" | "estado" | "conFactura"> & { cliente: Cliente }) | null;
   /** AAAA-MM-DD */
   fecha: string;
   monto: number;

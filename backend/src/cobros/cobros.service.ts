@@ -44,7 +44,7 @@ export interface EstadoCuenta extends EstadoCuentaMovimientos {
 }
 
 /** Lo que se está pagando, ya bloqueado. */
-interface Documento {
+export interface Documento {
   tipo: TipoDocumento;
   id: string;
   /** "A-12" o "S-000001". */
@@ -90,42 +90,52 @@ export class CobrosService {
     validarFecha(dto.fecha, 'del cobro');
     const id = await this.cobrosRepo.manager.transaction(async (manager) => {
       const doc = await this.bloquearDocumento(manager, dto);
-      await exigirMesAbierto(manager, dto.fecha, 'registrar cobros en él');
-      if (dto.fecha < doc.fecha) {
-        throw new BadRequestException(`La fecha del cobro no puede ser anterior a la de la ${doc.tipo}`);
-      }
-
-      let banco: Banco | null = null;
-      if (dto.bancoId) {
-        banco = await manager.findOne(Banco, { where: { id: dto.bancoId } });
-        if (!banco) throw new BadRequestException('El banco no existe');
-      }
-      if ((dto.forma === FormaCobro.DEPOSITO || dto.forma === FormaCobro.TRANSFERENCIA) && !banco) {
-        throw new BadRequestException('Elige el banco donde entró el pago');
-      }
-
-      const [{ pagado }] = (await manager.query(
-        `SELECT COALESCE(SUM(monto), 0) AS pagado FROM cobros WHERE ${doc.tipo}_id = $1 AND estado = 'vigente'`,
-        [doc.id],
-      )) as { pagado: string }[];
-      const error = errorMonto(dto.monto, doc.total, Number(pagado), doc.tipo);
-      if (error) throw new BadRequestException(`${error}: ${doc.tipo} ${doc.texto}`);
-
-      const cobro = await manager.save(
-        manager.create(Cobro, {
-          [doc.tipo]: { id: doc.id },
-          fecha: dto.fecha,
-          monto: dto.monto,
-          forma: dto.forma,
-          banco,
-          referencia: dto.referencia?.trim() || null,
-          observaciones: dto.observaciones?.trim() || null,
-          registradoPor: { id: usuario.id },
-        }),
-      );
-      return cobro.id;
+      return this.registrar(manager, doc, dto, usuario);
     });
     return this.findOne(id);
+  }
+
+  /** Guarda el pago de un documento ya bloqueado (o recién creado en la misma transacción). Devuelve su id. */
+  async registrar(
+    manager: EntityManager,
+    doc: Documento,
+    dto: Omit<CreateCobroDto, 'facturaId' | 'salidaId'>,
+    usuario: Usuario,
+  ): Promise<string> {
+    await exigirMesAbierto(manager, dto.fecha, 'registrar cobros en él');
+    if (dto.fecha < doc.fecha) {
+      throw new BadRequestException(`La fecha del cobro no puede ser anterior a la de la ${doc.tipo}`);
+    }
+
+    let banco: Banco | null = null;
+    if (dto.bancoId) {
+      banco = await manager.findOne(Banco, { where: { id: dto.bancoId } });
+      if (!banco) throw new BadRequestException('El banco no existe');
+    }
+    if ((dto.forma === FormaCobro.DEPOSITO || dto.forma === FormaCobro.TRANSFERENCIA) && !banco) {
+      throw new BadRequestException('Elige el banco donde entró el pago');
+    }
+
+    const [{ pagado }] = (await manager.query(
+      `SELECT COALESCE(SUM(monto), 0) AS pagado FROM cobros WHERE ${doc.tipo}_id = $1 AND estado = 'vigente'`,
+      [doc.id],
+    )) as { pagado: string }[];
+    const error = errorMonto(dto.monto, doc.total, Number(pagado), doc.tipo);
+    if (error) throw new BadRequestException(`${error}: ${doc.tipo} ${doc.texto}`);
+
+    const cobro = await manager.save(
+      manager.create(Cobro, {
+        [doc.tipo]: { id: doc.id },
+        fecha: dto.fecha,
+        monto: dto.monto,
+        forma: dto.forma,
+        banco,
+        referencia: dto.referencia?.trim() || null,
+        observaciones: dto.observaciones?.trim() || null,
+        registradoPor: { id: usuario.id },
+      }),
+    );
+    return cobro.id;
   }
 
   /** Cobros más recientes primero, con su factura (o su salida sin factura) y cliente. */
@@ -234,12 +244,12 @@ export class CobrosService {
       m.query(
         `SELECT to_char(co.fecha, 'YYYY-MM-DD') AS fecha, co.monto, co.forma, co.referencia, b.nombre AS banco,
                 CASE WHEN f.id IS NULL THEN 'salida' ELSE 'factura' END AS tipo,
-                COALESCE(f.serie, '') AS serie, COALESCE(f.numero, s.numero::text) AS numero
+                COALESCE(f.serie, '') AS serie, COALESCE(f.numero, s.numero::text) AS numero, COALESCE(s.con_factura, false) AS anticipo
          FROM cobros co LEFT JOIN facturas f ON f.id = co.factura_id AND f.estado = 'vigente'
          LEFT JOIN salidas s ON s.id = co.salida_id LEFT JOIN bancos b ON b.id = co.banco_id
          WHERE (f.cliente_id = $1 OR s.cliente_id = $1) AND co.estado = 'vigente' AND co.fecha BETWEEN $2 AND $3`,
         [clienteId, desde, hasta],
-      ) as Promise<{ tipo: TipoDocumento; fecha: string; monto: string; forma: FormaCobro; referencia: string | null; banco: string | null; serie: string; numero: string }[]>,
+      ) as Promise<{ tipo: TipoDocumento; fecha: string; monto: string; forma: FormaCobro; referencia: string | null; banco: string | null; serie: string; numero: string; anticipo: boolean }[]>,
       this.cuentasPorCobrar({ corte: hasta, clienteId }),
       this.facturas.resumenClientes({ clienteId, desde, hasta }),
     ]);
@@ -256,7 +266,7 @@ export class CobrosService {
         fecha: c.fecha,
         tipo: 'cobro' as const,
         documento: textoDocumento(c),
-        detalle: [`Pago · ${TEXTO_FORMA[c.forma]}`, c.banco, c.referencia ? `N.º ${c.referencia}` : null].filter(Boolean).join(' · '),
+        detalle: [`${c.anticipo ? 'Anticipo' : 'Pago'} · ${TEXTO_FORMA[c.forma]}`, c.banco, c.referencia ? `N.º ${c.referencia}` : null].filter(Boolean).join(' · '),
         cargo: 0,
         abono: Number(c.monto),
       })),

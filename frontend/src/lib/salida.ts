@@ -1,5 +1,6 @@
 /** Ficha de una salida de bodega: su kárdex y sus descargas en PDF y Excel. */
 import type { LineaSalida, MovimientoInventario, Salida } from "./api";
+import { FORMAS_COBRO } from "./cobros";
 import { exportarExcel } from "./exportar";
 import { descargarFichaPdf } from "./ficha-pdf";
 import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
@@ -44,6 +45,20 @@ export function textoFacturaSalida(s: Salida): string {
   return a.parcial ? `${numeros} · facturado ${formatoCantidad(a.facturado)} de ${formatoCantidad(a.total)}, faltan ${formatoCantidad(a.falta)}` : numeros;
 }
 
+export const textoPagoSalida = (s: Salida) => (s.formaPago === "credito" ? "Crédito" : (FORMAS_COBRO.find((f) => f.valor === s.formaPago)?.texto ?? ""));
+
+/**
+ * Cuánto se ha pagado. El saldo solo se dice de las ventas sin factura: en las demás se lleva en
+ * la factura, que pudo recibir otros pagos.
+ */
+export function textoPagado(s: Salida): string {
+  if (s.estado === "anulada") return "";
+  const debe = Math.round((s.total - s.pagado) * 100) / 100;
+  if (s.pagado > 0 && debe <= 0) return "Pagado completo";
+  if (s.pagado > 0) return s.conFactura ? `Pagó ${formatoQuetzales(s.pagado)} al salir` : `Pagó ${formatoQuetzales(s.pagado)}, debe ${formatoQuetzales(debe)}`;
+  return !s.conFactura && debe > 0 ? `Debe ${formatoQuetzales(debe)}` : "";
+}
+
 /** Se le da comprobante de venta a la salida vigente que no lleva factura. */
 export const llevaComprobante = (s: Salida) => s.estado === "vigente" && !s.conFactura;
 
@@ -57,6 +72,8 @@ export function datosSalida(s: Salida): [string, string][] {
   if (s.cliente.direccion) datos.push(["Dirección", s.cliente.direccion]);
   if (s.cliente.telefono) datos.push(["Teléfono", s.cliente.telefono]);
   datos.push(["Registrado", `${formatoFecha(s.creadoEn)} · ${s.registradoPor.nombre}`]);
+  if (s.formaPago) datos.push(["Forma de pago", textoPagoSalida(s)]);
+  if (textoPagado(s)) datos.push(["Pago", textoPagado(s)]);
   if (s.estado === "anulada") {
     datos.push(["Anulada", [s.anuladaEn && formatoFecha(s.anuladaEn), s.anuladaPor?.nombre].filter(Boolean).join(" · ")]);
     datos.push(["Motivo", s.motivoAnulacion ?? ""]);
@@ -125,6 +142,8 @@ export async function descargarComprobantePdf(s: Salida) {
   ];
   if (s.cliente.direccion) datos.push(["Dirección", s.cliente.direccion]);
   if (s.cliente.telefono) datos.push(["Teléfono", s.cliente.telefono]);
+  if (s.formaPago) datos.push(["Forma de pago", textoPagoSalida(s)]);
+  if (textoPagado(s)) datos.push(["Pago", textoPagado(s)]);
   datos.push(["Atendió", s.registradoPor.nombre]);
   if (s.observaciones) datos.push(["Observaciones", s.observaciones]);
   await descargarFichaPdf({

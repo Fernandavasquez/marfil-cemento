@@ -2,11 +2,12 @@ import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { Repository } from 'typeorm';
 import type { ClientesService } from '../clientes/clientes.service.js';
+import type { CobrosService } from '../cobros/cobros.service.js';
 import type { InventarioService } from '../inventario/inventario.service.js';
 import type { ProductosService } from '../productos/productos.service.js';
 import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
 import { CreateSalidaDto } from './dto/create-salida.dto.js';
-import type { Salida } from './entities/salida.entity.js';
+import { FormaPagoSalida, type Salida } from './entities/salida.entity.js';
 import { SalidaPolicy } from './salida.policy.js';
 import { SalidasService } from './salidas.service.js';
 
@@ -32,13 +33,15 @@ const crear = (cliente = { id: 'c1', nombre: 'Ferretería', activo: true }) => {
     manager: { transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)), query: vi.fn(async () => []) },
   };
   const inventario = { mover: vi.fn(async (..._args: unknown[]) => ({})) };
+  const cobros = { registrar: vi.fn(async (..._args: unknown[]) => 'p1') };
   const service = new SalidasService(
     repo as unknown as Repository<Salida>,
     { findOne: vi.fn(async () => cliente) } as unknown as ClientesService,
     { findOne: vi.fn(async (id: keyof typeof productos) => productos[id]) } as unknown as ProductosService,
     inventario as unknown as InventarioService,
+    cobros as unknown as CobrosService,
   );
-  return { manager, repo, inventario, service };
+  return { manager, repo, inventario, cobros, service };
 };
 
 const base = { fecha: '2026-12-15', clienteId: 'c1' };
@@ -86,6 +89,39 @@ describe('CreateSalidaDto', () => {
     expect(await errores({ ...base, clienteId: 'b3f1c1e2-1d2a-4c3b-9a8f-0e1d2c3b4a5f', lineas: [{ productoId: 'b3f1c1e2-1d2a-4c3b-9a8f-0e1d2c3b4a5f', cantidad: 3 }] })).toEqual([]);
     expect(await errores({ fecha: '15/12/2026', clienteId: 'x', lineas: [] })).toEqual(['fecha', 'clienteId', 'lineas']);
     expect(await errores({ ...base, clienteId: 'b3f1c1e2-1d2a-4c3b-9a8f-0e1d2c3b4a5f', lineas: [{ productoId: 'b3f1c1e2-1d2a-4c3b-9a8f-0e1d2c3b4a5f', cantidad: 1.5 }] })).toEqual(['lineas']);
+  });
+});
+
+describe('forma de pago de la salida', () => {
+  it('se guarda, y queda vacía si no se indica', async () => {
+    const { manager, service } = crear();
+    const lineas = [{ productoId: 'a', cantidad: 1 }];
+    await service.create({ ...base, lineas, formaPago: FormaPagoSalida.CHEQUE }, usuario);
+    await service.create({ ...base, lineas }, usuario);
+    expect(manager.save.mock.calls.map((c) => (c[0] as Salida).formaPago)).toEqual(['cheque', null]);
+  });
+
+  it('registra lo que paga ahora como cobro de la salida, en la misma transacción', async () => {
+    const { manager, cobros, service } = crear();
+    const lineas = [{ productoId: 'a', cantidad: 2 }];
+    await service.create({ ...base, lineas, formaPago: FormaPagoSalida.EFECTIVO, pago: { monto: 50 } }, usuario);
+    expect(cobros.registrar).toHaveBeenCalledWith(
+      manager,
+      expect.objectContaining({ tipo: 'salida', id: 's1', total: 170 }),
+      { fecha: base.fecha, forma: 'efectivo', monto: 50 },
+      usuario,
+    );
+    await service.create({ ...base, lineas, formaPago: FormaPagoSalida.CREDITO }, usuario);
+    expect(cobros.registrar).toHaveBeenCalledTimes(1);
+    await expect(service.create({ ...base, lineas, formaPago: FormaPagoSalida.CREDITO, pago: { monto: 1 } }, usuario)).rejects.toThrow(/crédito no lleva pago/);
+    await expect(service.create({ ...base, lineas, pago: { monto: 1 } }, usuario)).rejects.toThrow(/cómo pagó/);
+  });
+
+  it('solo acepta las formas conocidas', async () => {
+    const errores = async (formaPago: string) =>
+      (await validate(plainToInstance(CreateSalidaDto, { ...base, formaPago, lineas: [] }))).map((e) => e.property);
+    expect(await errores('trueque')).toContain('formaPago');
+    expect(await errores('credito')).not.toContain('formaPago');
   });
 });
 

@@ -19,6 +19,15 @@ export enum EstadoSalida {
   ANULADA = 'anulada',
 }
 
+/** Cómo paga el cliente. El dinero recibido se guarda aparte, como cobro. */
+export enum FormaPagoSalida {
+  EFECTIVO = 'efectivo',
+  CHEQUE = 'cheque',
+  DEPOSITO = 'deposito',
+  TRANSFERENCIA = 'transferencia',
+  CREDITO = 'credito',
+}
+
 /** Material que sale de bodega hacia un cliente (despacho). Lo registra el bodeguero. */
 @Entity('salidas')
 export class Salida {
@@ -48,6 +57,10 @@ export class Salida {
   @Column({ name: 'con_factura', type: 'boolean', default: true })
   conFactura: boolean;
 
+  /** Valores de FormaPagoSalida; null en las salidas registradas antes de pedirla. */
+  @Column({ name: 'forma_pago', type: 'varchar', length: 20, nullable: true })
+  formaPago: FormaPagoSalida | null;
+
   @Column({ type: 'enum', enum: EstadoSalida, default: EstadoSalida.VIGENTE })
   estado: EstadoSalida;
 
@@ -66,6 +79,12 @@ export class Salida {
 
   /** true si se registró sin precio y el total se calcula con el precio de venta actual. */
   precioEstimado?: boolean;
+
+  /** Pagado al salir el material, o después si es sin factura (no es columna: lo agrega el servicio). */
+  pagado?: number;
+
+  /** De lo pagado, lo que todavía no pasa a una factura (no es columna: lo agrega el servicio). */
+  anticipo?: number;
 
   /** Facturas vigentes que la cobran, completa o por partes (no es columna: las agrega el servicio). */
   facturas?: { id: string; serie: string; numero: string }[];

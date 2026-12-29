@@ -27,7 +27,11 @@ export enum EstadoCobro {
   ANULADO = 'anulado',
 }
 
-/** Pago o abono de un cliente a una de sus facturas, o a una salida que pidió sin factura (una de las dos). */
+/**
+ * Pago o abono de un cliente a una de sus facturas, o a una salida (una de las dos). A una salida
+ * van los pagos de las que son sin factura y los anticipos: lo que se pagó al salir el material de
+ * una que sí lleva factura. Al hacer la factura, el anticipo pasa a ella.
+ */
 @Entity('cobros')
 @Index('IDX_cobros_factura', ['factura'])
 @Index('IDX_cobros_salida', ['salida'])
@@ -40,10 +44,15 @@ export class Cobro {
   @JoinColumn({ name: 'factura_id' })
   factura: Factura | null;
 
-  /** La salida sin factura que paga. */
+  /** La salida que paga: sin factura, o con factura todavía por hacer (anticipo). */
   @ManyToOne(() => Salida, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'salida_id' })
   salida: Salida | null;
+
+  /** Si fue anticipo de una salida y ya pasó a su factura, la salida de donde vino. */
+  @ManyToOne(() => Salida, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'salida_origen_id' })
+  salidaOrigen?: Salida | null;
 
   /** Día en que se recibió el pago, AAAA-MM-DD. */
   @Column({ type: 'date' })

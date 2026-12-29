@@ -4,6 +4,7 @@ import {
   ArrayMinSize,
   IsArray,
   IsBoolean,
+  IsEnum,
   IsInt,
   IsNumber,
   IsOptional,
@@ -15,6 +16,8 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
+
+import { FormaPagoSalida } from '../entities/salida.entity.js';
 
 export const MAX_LINEAS_SALIDA = 30;
 
@@ -33,6 +36,24 @@ export class LineaSalidaDto {
   @Min(0, { message: 'El precio no puede ser negativo' })
   @Max(10_000_000)
   precioUnitario?: number;
+}
+
+/** Lo que el cliente paga al llevarse el material: todo o una parte. */
+export class PagoSalidaDto {
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'El monto pagado admite hasta 2 decimales' })
+  @Min(0.01, { message: 'El monto pagado debe ser mayor que cero' })
+  monto: number;
+
+  /** Obligatorio en depósito y transferencia. */
+  @IsOptional()
+  @IsUUID('4', { message: 'Elige el banco' })
+  bancoId?: string;
+
+  /** Número de boleta, de cheque o de transferencia. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  referencia?: string;
 }
 
 export class CreateSalidaDto {
@@ -54,6 +75,17 @@ export class CreateSalidaDto {
   @IsOptional()
   @IsBoolean({ message: 'Indica si el cliente quiere factura' })
   conFactura?: boolean;
+
+  /** Cómo paga el cliente; crédito: se lo lleva sin pagar nada. */
+  @IsOptional()
+  @IsEnum(FormaPagoSalida, { message: 'La forma de pago debe ser efectivo, cheque, deposito, transferencia o credito' })
+  formaPago?: FormaPagoSalida;
+
+  /** Lo que paga ahora. Si no se envía, no se registra ningún pago. */
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => PagoSalidaDto)
+  pago?: PagoSalidaDto;
 
   @IsOptional()
   @IsString()

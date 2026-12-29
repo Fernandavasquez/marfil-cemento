@@ -8,6 +8,7 @@ import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js
 import { CreateFacturaDto } from './dto/create-factura.dto.js';
 import type { Factura } from './entities/factura.entity.js';
 import { FacturaPolicy } from './factura.policy.js';
+import { aplicarAnticipos } from './anticipos.js';
 import { repartir } from './reparto.js';
 import { FacturasService, textoFactura } from './facturas.service.js';
 
@@ -275,6 +276,24 @@ describe('facturas ligadas a salidas', () => {
     await expect(intento({ aNombreDe: 'Ana', aNombreNit: 'abc' })).rejects.toThrow(/no es válido/);
     await expect(intento({ aNombreDe: 'Ana', aNombreNit: 'C/F', salidaIds: [] })).rejects.toThrow(/marca la salida de quien compró/);
     expect(repo.save).not.toHaveBeenCalled();
+  });
+
+  it('pasa a la factura lo pagado al salir, sin pasar de su total', async () => {
+    expect(aplicarAnticipos(100, [{ id: 'x', monto: 60 }, { id: 'y', monto: 60.5 }, { id: 'z', monto: 5 }])).toEqual([
+      { id: 'x', monto: 60, resto: 0 },
+      { id: 'y', monto: 40, resto: 20.5 },
+    ]);
+    const { repo, service } = crear();
+    repo.manager.query.mockImplementation(async (sql: unknown) => {
+      const q = String(sql);
+      if (q.includes('FROM salidas WHERE')) return [salida('s1')];
+      if (q.includes('linea_id')) return [deLinea('s1', 5)];
+      return q.startsWith('SELECT id, monto FROM cobros') ? [{ id: 'p1', monto: '3.00' }] : [];
+    });
+    await service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario);
+    const con = (t: string) => repo.manager.query.mock.calls.find((c) => String(c[0]).includes(t))?.[1];
+    expect(con('INSERT INTO cobros')).toEqual(['p1', 2]);
+    expect(con('UPDATE cobros')).toEqual(['p1', 'f1', 1]);
   });
 
   it('valida la lista de salidas en el DTO', async () => {

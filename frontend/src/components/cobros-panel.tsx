@@ -316,7 +316,7 @@ function Contenido() {
                       </td>
                       <td className="px-4 py-3 font-mono whitespace-nowrap">
                         {documentoCobro(c)}
-                        {c.salida && <div className="font-sans text-xs text-stone-500">Sin factura</div>}
+                        {c.salida && <div className="font-sans text-xs text-stone-500">{c.salida.conFactura ? "Anticipo, falta la factura" : "Sin factura"}</div>}
                       </td>
                       <td className="px-4 py-3">
                         <div>{textoForma(c.forma)}{c.banco ? ` · ${c.banco.nombre}` : ""}</div>
@@ -485,7 +485,7 @@ function reporteCobros(cobros: Cobro[], filtros: string[]): Reporte<Cobro> {
         { titulo: "Fecha", valor: (c) => formatoDia(c.fecha), ancho: 12 },
         { titulo: "Cliente", valor: clienteCobro, ancho: 30 },
         { titulo: "Documento", valor: documentoCobro, ancho: 14 },
-        { titulo: "Tipo", valor: (c) => (c.salida ? "Sin factura" : "Factura"), ancho: 12 },
+        { titulo: "Tipo", valor: (c) => (c.salida ? (c.salida.conFactura ? "Anticipo" : "Sin factura") : "Factura"), ancho: 12 },
         { titulo: "Forma de pago", valor: (c) => textoForma(c.forma), ancho: 14 },
         { titulo: "Banco", valor: (c) => c.banco?.nombre, ancho: 16 },
         { titulo: "Referencia", valor: (c) => c.referencia, ancho: 16 },

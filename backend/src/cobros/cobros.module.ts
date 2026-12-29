@@ -11,5 +11,6 @@ import { Cobro } from './entities/cobro.entity.js';
   imports: [TypeOrmModule.forFeature([Cobro]), FacturasModule, ClientesModule],
   controllers: [CobrosController],
   providers: [CobrosService, CobroPolicy],
+  exports: [CobrosService],
 })
 export class CobrosModule {}

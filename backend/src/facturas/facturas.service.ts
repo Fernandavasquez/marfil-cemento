@@ -23,6 +23,7 @@ import type { CreateFacturaDto } from './dto/create-factura.dto.js';
 import type { FiltroFacturasDto } from './dto/filtro-facturas.dto.js';
 import type { FiltroResumenDto } from './dto/filtro-resumen.dto.js';
 import { completarMeses, ultimosMeses, type Estadisticas, type TopVenta } from './estadisticas.js';
+import { aplicarAnticipos } from './anticipos.js';
 import { repartir, type Reparto } from './reparto.js';
 import { armarResumen, type FilaResumenBruta, type ResumenFacturacion } from './resumen.js';
 import { FacturaLinea } from './entities/factura-linea.entity.js';
@@ -112,6 +113,7 @@ export class FacturasService {
              SELECT $1, * FROM UNNEST($2::uuid[], $3::int[])`,
             [factura.id, reparto.map((r) => r.lineaId), reparto.map((r) => r.cantidad)],
           );
+          await this.pasarAnticipos(manager, factura.id, calcularTotal(lineas.map((l) => l.subtotal)), salidaIds);
         }
         return factura.id;
       });
@@ -125,6 +127,30 @@ export class FacturasService {
         throw new ConflictException(`La factura ${textoFactura({ serie, numero })} ya está registrada`);
       }
       throw error;
+    }
+  }
+
+  /**
+   * Lo que se pagó al salir el material pasa a la factura, hasta su total. Si el pago alcanza para más,
+   * se parte: el resto sigue en la salida para la siguiente factura.
+   */
+  private async pasarAnticipos(manager: EntityManager, facturaId: string, total: number, salidaIds: string[]) {
+    const anticipos = (await manager.query(
+      `SELECT id, monto FROM cobros WHERE salida_id = ANY($1::uuid[]) AND estado = 'vigente' ORDER BY fecha, creado_en FOR UPDATE`,
+      [salidaIds],
+    )) as { id: string; monto: string }[];
+    for (const a of aplicarAnticipos(total, anticipos.map((x) => ({ id: x.id, monto: Number(x.monto) })))) {
+      if (a.resto > 0) {
+        await manager.query(
+          `INSERT INTO cobros (salida_id, fecha, monto, forma, banco_id, referencia, observaciones, registrado_por_id, creado_en)
+           SELECT salida_id, fecha, $2, forma, banco_id, referencia, observaciones, registrado_por_id, creado_en FROM cobros WHERE id = $1`,
+          [a.id, a.resto],
+        );
+      }
+      await manager.query(
+        `UPDATE cobros SET factura_id = $2, salida_origen_id = salida_id, salida_id = NULL, monto = $3 WHERE id = $1`,
+        [a.id, facturaId, a.monto],
+      );
     }
   }
 
@@ -318,7 +344,8 @@ export class FacturasService {
   /**
    * Anula la factura: se conserva con su motivo, pero ya no cuenta como facturado.
    * Bloquea la factura igual que al registrar un cobro: si coinciden, el segundo espera
-   * al primero, y nunca queda una factura anulada con cobros vigentes.
+   * al primero, y nunca queda una factura anulada con cobros vigentes. Lo que se pagó al salir el
+   * material no estorba: vuelve a ser anticipo de su salida.
    */
   async anular(id: string, motivo: string, usuario: Usuario): Promise<Factura> {
     const texto = motivo.trim();
@@ -336,7 +363,7 @@ export class FacturasService {
       await exigirMesAbierto(manager, factura.fecha, 'anular sus facturas');
       // Se suma después de bloquear, para ver el cobro que se haya registrado mientras se esperaba.
       const [{ pagado }] = (await manager.query(
-        `SELECT COALESCE(SUM(monto), 0) AS pagado FROM cobros WHERE factura_id = $1 AND estado = 'vigente'`,
+        `SELECT COALESCE(SUM(monto), 0) AS pagado FROM cobros WHERE factura_id = $1 AND estado = 'vigente' AND salida_origen_id IS NULL`,
         [id],
       )) as [{ pagado: string }];
       if (Number(pagado) > 0) {
@@ -344,6 +371,11 @@ export class FacturasService {
           `La factura ${textoFactura(factura)} tiene cobros por ${quetzales(Number(pagado))}: anúlalos primero en Cobros a clientes`,
         );
       }
+      await manager.query(
+        `UPDATE cobros SET salida_id = salida_origen_id, salida_origen_id = NULL, factura_id = NULL
+         WHERE factura_id = $1 AND estado = 'vigente' AND salida_origen_id IS NOT NULL`,
+        [id],
+      );
       await manager.update(
         Factura,
         { id },

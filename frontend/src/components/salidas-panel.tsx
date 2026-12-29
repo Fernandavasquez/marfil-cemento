@@ -3,19 +3,23 @@
 import { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
+  bancosApi,
   clientesApi,
   productosApi,
   salidasApi,
   textoUnidad,
+  type Banco,
   type Cliente,
   type EstadoSalida,
   type FiltroFacturada,
+  type FormaCobro,
   type Producto,
   type Salida,
 } from "@/lib/api";
 import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoQuetzales, formatoSalida, hoyLocal } from "@/lib/formato";
+import { FORMAS_COBRO, pideBanco } from "@/lib/cobros";
 import { reporteSalidas } from "@/lib/reportes";
-import { avanceFactura, descargarComprobantePdf, llevaComprobante } from "@/lib/salida";
+import { avanceFactura, descargarComprobantePdf, llevaComprobante, textoPagado, textoPagoSalida } from "@/lib/salida";
 import { AnularSalidaDialogo } from "./anular-salida-dialogo";
 import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
@@ -79,6 +83,15 @@ function SalidasPanelContenido() {
   const [clienteId, setClienteId] = useState("");
   const [lineas, setLineas] = useState<LineaForm[]>(() => [lineaVacia()]);
   const [conFactura, setConFactura] = useState(true);
+  // Empiezan vacíos para que se pregunte siempre al cliente.
+  const [cuanto, setCuanto] = useState<"" | "completo" | "parte" | "credito">("");
+  const [forma, setForma] = useState<FormaCobro | "">("");
+  const [montoPagado, setMontoPagado] = useState("");
+  const [bancoId, setBancoId] = useState("");
+  const [referencia, setReferencia] = useState("");
+  const [bancos, setBancos] = useState<Banco[]>([]);
+  // El bodeguero no ve los bancos: un depósito o transferencia lo confirma y registra caja.
+  const veBancos = usuario?.rol === "admin";
   const [observaciones, setObservaciones] = useState("");
 
   // Filtros de la lista
@@ -145,6 +158,20 @@ function SalidasPanelContenido() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!veBancos) return;
+    let activo = true;
+    bancosApi
+      .listar()
+      .then((b) => {
+        if (activo) setBancos(b.filter((x) => x.activo));
+      })
+      .catch(() => undefined);
+    return () => {
+      activo = false;
+    };
+  }, [veBancos]);
+
   const clientesActivos = useMemo(() => clientes.filter((c) => c.activo), [clientes]);
   const porId = useMemo(() => new Map(productos.map((p) => [p.id, p])), [productos]);
 
@@ -155,6 +182,12 @@ function SalidasPanelContenido() {
   });
 
   const subtotales = lineas.map((l) => calcularSubtotal(Number(l.cantidad), Number(l.precio)));
+  const total = sumar(subtotales);
+  const pagaAhora = cuanto === "completo" ? total : cuanto === "parte" ? Number(montoPagado) || 0 : 0;
+  const debera = Math.round((total - pagaAhora) * 100) / 100;
+  // Una parte tiene que ser menos que el total; si es todo, va como completo.
+  const registraCaja = forma !== "" && pideBanco(forma) && !veBancos;
+  const parteMala = cuanto === "parte" && !registraCaja && montoPagado !== "" && total > 0 && (pagaAhora <= 0 || debera <= 0);
   const totalListado = sumar(salidas.filter((s) => s.estado === "vigente").map((s) => s.total));
 
   /** Al elegir la materia prima propone su precio de venta. */
@@ -169,6 +202,8 @@ function SalidasPanelContenido() {
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const formaPago = cuanto === "credito" ? "credito" : forma;
+    if (!cuanto || !formaPago) return;
     const cliente = clientes.find((c) => c.id === clienteId);
     setGuardando(true);
     setExito(null);
@@ -179,16 +214,26 @@ function SalidasPanelContenido() {
         clienteId,
         lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio) })),
         conFactura,
+        formaPago,
+        pago:
+          cuanto === "credito" || registraCaja
+            ? undefined
+            : { monto: pagaAhora, bancoId: (pideBanco(forma as FormaCobro) && bancoId) || undefined, referencia: (forma !== "efectivo" && referencia.trim()) || undefined },
         observaciones: observaciones.trim() || undefined,
       });
       setConFactura(true);
+      setCuanto("");
+      setForma("");
+      setMontoPagado("");
+      setBancoId("");
+      setReferencia("");
       setComprobante(llevaComprobante(salida) ? salida : null);
       setClienteId("");
       setLineas([lineaVacia()]);
       setObservaciones("");
       setFecha(hoyLocal());
       setError(null);
-      setExito(`Salida ${formatoSalida(salida.numero)} registrada para ${cliente?.nombre ?? "el cliente"}. La existencia ya se descontó.`);
+      setExito(`Salida ${formatoSalida(salida.numero)} registrada para ${cliente?.nombre ?? "el cliente"}. La existencia ya se descontó.${salida.pagado > 0 ? ` Se registró el pago de ${formatoQuetzales(salida.pagado)}.` : ""}`);
       await Promise.all([cargarSalidas(), cargarProductos()]);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al guardar");
@@ -375,11 +420,85 @@ function SalidasPanelContenido() {
                   + Agregar materia prima
                 </button>
                 <p className="text-sm text-stone-600">
-                  Total de la salida <strong className="ml-2 text-xl text-stone-900 tabular-nums">{formatoQuetzales(sumar(subtotales))}</strong>
+                  Total de la salida <strong className="ml-2 text-xl text-stone-900 tabular-nums">{formatoQuetzales(total)}</strong>
                 </p>
               </div>
             </fieldset>
 
+            <fieldset className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
+              <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Pago</legend>
+              <div role="radiogroup" aria-label="Cuánto paga ahora" className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {(
+                  [
+                    { valor: "completo", texto: "Paga completo" },
+                    { valor: "parte", texto: "Paga una parte" },
+                    { valor: "credito", texto: "A crédito, paga después" },
+                  ] as const
+                ).map((o) => (
+                  <label
+                    key={o.valor}
+                    className={`flex cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-stone-400 ${cuanto === o.valor ? "border-stone-800 bg-stone-800 font-medium text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"}`}
+                  >
+                    <input type="radio" name="cuanto" required checked={cuanto === o.valor} onChange={() => setCuanto(o.valor)} className="sr-only" />
+                    {o.texto}
+                  </label>
+                ))}
+              </div>
+              {(cuanto === "completo" || cuanto === "parte") && (
+                <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <label className={etiqueta}>
+                    Forma de pago
+                    <select required value={forma} onChange={(e) => setForma(e.target.value as FormaCobro | "")} className={input}>
+                      <option value="">Elige la forma</option>
+                      {FORMAS_COBRO.map((f) => (
+                        <option key={f.valor} value={f.valor}>
+                          {f.texto}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  {cuanto === "parte" && !registraCaja && (
+                    <label className={etiqueta}>
+                      ¿Cuánto paga?
+                      <CampoDinero required value={montoPagado} onChange={setMontoPagado} placeholder="0.00" aria-invalid={parteMala} className={`${input} ${parteMala ? "border-red-400" : ""}`} />
+                      {parteMala && <span className="font-normal text-red-600">Debe ser menos que el total; si paga todo, elige «Paga completo»</span>}
+                    </label>
+                  )}
+                  {forma !== "" && pideBanco(forma) && veBancos && (
+                    <label className={etiqueta}>
+                      Banco donde entró
+                      <select required value={bancoId} onChange={(e) => setBancoId(e.target.value)} className={input}>
+                        <option value="">Elige el banco</option>
+                        {bancos.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.nombre}
+                            {b.cuenta ? ` · ${b.cuenta}` : ""}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
+                  {forma !== "" && forma !== "efectivo" && !registraCaja && (
+                    <label className={etiqueta}>
+                      {forma === "cheque" ? "Número de cheque" : "Número de boleta"}
+                      <input maxLength={60} value={referencia} onChange={(e) => setReferencia(e.target.value)} className={input} />
+                    </label>
+                  )}
+                </div>
+              )}
+              {cuanto && total > 0 && !parteMala && (
+                <p className="text-sm text-stone-600">
+                  {registraCaja ? (
+                    "Se anota la forma de pago. Caja registra el dinero en Cobros a clientes cuando lo vea en el banco."
+                  ) : (
+                    <>
+                      Paga ahora <strong className="tabular-nums text-stone-900">{formatoQuetzales(pagaAhora)}</strong> · Queda debiendo{" "}
+                      <strong className={`tabular-nums ${debera > 0 ? "text-red-700" : "text-green-700"}`}>{formatoQuetzales(debera)}</strong>
+                    </>
+                  )}
+                </p>
+              )}
+            </fieldset>
             <label className={`${etiqueta} sm:col-span-2 lg:col-span-4`}>
               <span>
                 Observaciones <span className="font-normal text-stone-400">(opcional)</span>
@@ -405,7 +524,7 @@ function SalidasPanelContenido() {
 
             <button
               type="submit"
-              disabled={guardando || faltantes.length > 0}
+              disabled={guardando || parteMala || faltantes.length > 0}
               className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50 sm:col-span-2 lg:col-span-4"
             >
               {guardando ? "Guardando…" : "Registrar salida"}
@@ -577,7 +696,11 @@ function SalidasPanelContenido() {
                         </div>
                         <div className="text-xs text-stone-500">{formatoCantidad(s.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades</div>
                       </td>
-                      <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${anulada ? "line-through" : ""}`}>{formatoQuetzales(s.total)}</td>
+                      <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${anulada ? "line-through" : ""}`}>
+                        {formatoQuetzales(s.total)}
+                        {s.formaPago && <div className="text-xs font-normal text-stone-500">{textoPagoSalida(s)}</div>}
+                        {textoPagado(s) && <div className={`text-xs font-normal ${s.pagado >= s.total ? "text-green-700" : "text-stone-600"}`}>{textoPagado(s)}</div>}
+                      </td>
                       <td className="px-4 py-3 text-xs text-stone-600 max-md:hidden">{s.registradoPor.nombre}</td>
                       {/* Los botones de la fila no abren la ficha. */}
                       <td className="px-4 py-3 text-right whitespace-nowrap max-sm:hidden" onClick={(e) => e.stopPropagation()}>

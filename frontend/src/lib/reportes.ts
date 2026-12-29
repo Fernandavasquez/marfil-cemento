@@ -19,7 +19,7 @@ import {
   type Unidad,
 } from "./api";
 import type { Reporte } from "./exportar";
-import { pendienteLinea, textoFacturaSalida } from "./salida";
+import { pendienteLinea, textoFacturaSalida, textoPagado, textoPagoSalida } from "./salida";
 import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
 
 export const textoEstadoNota = (n: NotaEntrada) =>
@@ -225,6 +225,8 @@ export function reporteSalidas(
         { titulo: "Cantidad", valor: (f) => (vigente(f.salida) ? f.linea.cantidad : null), tipo: "numero", ancho: 10, total: true },
         { titulo: "Precio c/u", valor: (f) => f.linea.precioUnitario, tipo: "precio", ancho: 12 },
         { titulo: "Subtotal", valor: (f) => (vigente(f.salida) ? f.linea.subtotal : null), tipo: "dinero", ancho: 15, total: true },
+        { titulo: "Forma de pago", valor: (f) => textoPagoSalida(f.salida), ancho: 15 },
+        { titulo: "Pago", valor: (f) => textoPagado(f.salida), ancho: 28 },
         { titulo: "Cantidad anulada", valor: (f) => (vigente(f.salida) ? null : f.linea.cantidad), tipo: "numero", ancho: 16 },
         { titulo: "Factura", valor: (f) => (vigente(f.salida) ? textoFacturaSalida(f.salida) : ""), ancho: 18 },
         { titulo: "Facturado", valor: (f) => (vigente(f.salida) && f.salida.conFactura ? f.linea.facturado : null), tipo: "numero", ancho: 11, total: true },
@@ -244,6 +246,7 @@ export function reporteSalidas(
           valor: (s) => s.lineas.map((l) => `${formatoCantidad(l.cantidad)} · ${l.producto.nombre}`).join("\n"),
         },
         { titulo: "Total", valor: (s) => (vigente(s) ? s.total : null), tipo: "dinero", total: true },
+        { titulo: "Pago", valor: (s) => [textoPagoSalida(s), textoPagado(s)].filter(Boolean).join("\n") },
         { titulo: "Factura", valor: (s) => (vigente(s) ? textoFacturaSalida(s) : "") },
         { titulo: "Observaciones", valor: (s) => [s.observaciones, s.motivoAnulacion && `Motivo de anulación: ${s.motivoAnulacion}`].filter(Boolean).join("\n") },
         { titulo: "Registró", valor: (s) => s.registradoPor.nombre },

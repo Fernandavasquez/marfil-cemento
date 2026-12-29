@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Between, LessThanOrEqual, MoreThanOrEqual, Repository, type EntityManager, type FindOptionsWhere } from 'typeorm';
+import { CobrosService } from '../cobros/cobros.service.js';
+import type { FormaCobro } from '../cobros/entities/cobro.entity.js';
 import { ClientesService } from '../clientes/clientes.service.js';
 import { calcularSubtotal, calcularTotal, quetzales } from '../common/dinero.js';
 import { validarFecha } from '../common/fechas.js';
@@ -14,7 +16,7 @@ import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import type { CreateSalidaDto } from './dto/create-salida.dto.js';
 import type { FiltroSalidasDto } from './dto/filtro-salidas.dto.js';
 import { SalidaLinea } from './entities/salida-linea.entity.js';
-import { EstadoSalida, Salida } from './entities/salida.entity.js';
+import { EstadoSalida, FormaPagoSalida, Salida } from './entities/salida.entity.js';
 
 @Injectable()
 export class SalidasService {
@@ -24,9 +26,10 @@ export class SalidasService {
     private readonly clientes: ClientesService,
     private readonly productos: ProductosService,
     private readonly inventario: InventarioService,
+    private readonly cobros: CobrosService,
   ) {}
 
-  /** Registra la salida y resta cada materia prima de la existencia, todo en una transacción. */
+  /** Registra la salida, resta cada materia prima de la existencia y guarda lo que se pagó, todo en una transacción. */
   async create(dto: CreateSalidaDto, usuario: Usuario): Promise<Salida> {
     validarFecha(dto.fecha, 'de la salida');
     const cliente = await this.clientes.findOne(dto.clienteId);
@@ -55,7 +58,12 @@ export class SalidasService {
         subtotal: calcularSubtotal(l.cantidad, precioUnitario),
       });
     });
-    if (!conFactura && calcularTotal(lineas.map((l) => l.subtotal)) <= 0) {
+    const total = calcularTotal(lineas.map((l) => l.subtotal));
+    const { pago, formaPago } = dto;
+    if (pago && (!formaPago || formaPago === FormaPagoSalida.CREDITO)) {
+      throw new BadRequestException(formaPago ? 'Una salida a crédito no lleva pago: elige cómo pagó' : 'Indica cómo pagó el cliente');
+    }
+    if (!conFactura && total <= 0) {
       throw new BadRequestException('Una salida sin factura necesita precio, para saber cuánto cobrar');
     }
 
@@ -67,6 +75,7 @@ export class SalidasService {
           cliente,
           observaciones: dto.observaciones?.trim() || null,
           conFactura,
+          formaPago: dto.formaPago ?? null,
           registradoPor: { id: usuario.id },
           lineas,
         }),
@@ -82,6 +91,15 @@ export class SalidasService {
           usuario,
           salidaId: salida.id,
         });
+      }
+      if (pago) {
+        await this.cobros.registrar(
+          manager,
+          { tipo: 'salida', id: salida.id, texto: textoSalida(salida.numero), fecha: dto.fecha, total },
+          // Sin el crédito, las formas de pago de la salida son las mismas de los cobros.
+          { fecha: dto.fecha, forma: formaPago as unknown as FormaCobro, ...pago },
+          usuario,
+        );
       }
       return salida.id;
     });
@@ -115,13 +133,22 @@ export class SalidasService {
    */
   private async completar(salidas: Salida[]): Promise<Salida[]> {
     const ids = salidas.map((s) => s.id);
-    const [facturas, lineas] = await Promise.all([
+    const [facturas, lineas, pagos] = await Promise.all([
       facturasDeSalidas(this.salidasRepo.manager, ids),
       lineasFacturadas(this.salidasRepo.manager, ids),
+      this.salidasRepo.manager.query(
+        `SELECT COALESCE(salida_id, salida_origen_id) AS salida, SUM(monto) AS pagado,
+                COALESCE(SUM(monto) FILTER (WHERE salida_id IS NOT NULL), 0) AS anticipo
+         FROM cobros WHERE estado = 'vigente' AND (salida_id = ANY($1::uuid[]) OR salida_origen_id = ANY($1::uuid[])) GROUP BY 1`,
+        [ids],
+      ) as Promise<{ salida: string; pagado: string; anticipo: string }[]>,
     ]);
+    const pagoDe = new Map(pagos.map((p) => [p.salida, p]));
     const facturado = new Map(lineas.map((l) => [l.lineaId, l.facturado]));
     for (const s of salidas) {
       s.facturas = facturas.get(s.id) ?? [];
+      s.pagado = Number(pagoDe.get(s.id)?.pagado ?? 0);
+      s.anticipo = s.conFactura ? Number(pagoDe.get(s.id)?.anticipo ?? 0) : 0;
       s.precioEstimado = s.lineas.some((l) => l.precioUnitario === null);
       for (const l of s.lineas) {
         l.facturado = facturado.get(l.id) ?? 0;

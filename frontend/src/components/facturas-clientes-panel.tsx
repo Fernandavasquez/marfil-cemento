@@ -99,6 +99,9 @@ function Contenido() {
   const [avisoSalidas, setAvisoSalidas] = useState(false);
   // Quien compró pidió la factura a otro nombre o NIT.
   const [otroNombre, setOtroNombre] = useState(false);
+  // Se elige un cliente guardado, o se escribe uno nuevo que se guarda junto con la factura.
+  const [otroNuevo, setOtroNuevo] = useState(false);
+  const [otroId, setOtroId] = useState("");
   const [aNombreDe, setANombreDe] = useState("");
   const [aNombreNit, setANombreNit] = useState("");
 
@@ -184,6 +187,8 @@ function Contenido() {
 
   function quitarOtroNombre() {
     setOtroNombre(false);
+    setOtroNuevo(false);
+    setOtroId("");
     setANombreDe("");
     setANombreNit("");
   }
@@ -242,7 +247,7 @@ function Contenido() {
     }
     return usadas.length && [...faltan.values()].every((n) => n <= 0) ? usadas : null;
   }
-  const nitMalo = otroNombre && aNombreNit.trim() !== "" && !nitValido(aNombreNit);
+  const nitMalo = otroNombre && otroNuevo && aNombreNit.trim() !== "" && !nitValido(aNombreNit);
   const propuestas = avisoSalidas ? salidasQueCubren() : null;
   const subtotales = lineas.map((l) => calcularSubtotal(Number(l.cantidad), Number(l.precio)));
   const total = sumar(subtotales);
@@ -278,6 +283,15 @@ function Contenido() {
     setGuardando(true);
     setExito(null);
     try {
+      let otro = clientes.find((c) => c.id === otroId);
+      if (otroNombre && otroNuevo) {
+        otro = await clientesApi.crear({ nombre: aNombreDe.trim(), nit: aNombreNit.trim() });
+        const nuevo = otro;
+        setClientes((a) => [...a, nuevo].sort((x, y) => x.nombre.localeCompare(y.nombre)));
+        // Ya está guardado: si la factura falla, al reintentar no se crea otra vez.
+        setOtroNuevo(false);
+        setOtroId(nuevo.id);
+      }
       const factura = await facturasApi.crear({
         serie: serie.trim() || undefined,
         numero: numero.trim(),
@@ -285,7 +299,7 @@ function Contenido() {
         clienteId,
         lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio) })),
         observaciones: observaciones.trim() || undefined,
-        ...(otroNombre ? { aNombreDe: aNombreDe.trim(), aNombreNit: aNombreNit.trim() } : {}),
+        ...(otroNombre && otro ? { aNombreDe: otro.nombre, aNombreNit: otro.nit } : {}),
         salidaIds: ligar.length ? ligar : undefined,
       });
       setSalidaIds([]);
@@ -472,9 +486,41 @@ function Contenido() {
                   </span>
                 </label>
                 {otroNombre && (
+                  <div role="radiogroup" aria-label="A nombre de quién" className="grid grid-cols-2 gap-2 sm:max-w-md">
+                    {[
+                      { nuevo: false, texto: "Cliente guardado" },
+                      { nuevo: true, texto: "Cliente nuevo" },
+                    ].map((o) => (
+                      <label
+                        key={o.texto}
+                        className={`flex cursor-pointer items-center justify-center rounded-md border px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-stone-400 ${otroNuevo === o.nuevo ? "border-stone-800 bg-stone-800 font-medium text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"}`}
+                      >
+                        <input type="radio" name="otroNuevo" checked={otroNuevo === o.nuevo} onChange={() => setOtroNuevo(o.nuevo)} className="sr-only" />
+                        {o.texto}
+                      </label>
+                    ))}
+                  </div>
+                )}
+                {otroNombre && !otroNuevo && (
+                  <label className={etiqueta}>
+                    A nombre de
+                    <ComboBuscar
+                      required
+                      valor={otroId}
+                      onCambiar={setOtroId}
+                      placeholder="Busca por nombre o NIT"
+                      vacio="No está guardado: elige «Cliente nuevo» para agregarlo"
+                      opciones={clientesActivos
+                        .filter((c) => c.id !== clienteId)
+                        .map((c) => ({ valor: c.id, texto: c.nombre, detalle: `NIT ${formatoNit(c.nit)}`, buscarTambien: c.nit }))}
+                      className={input}
+                    />
+                  </label>
+                )}
+                {otroNombre && otroNuevo && (
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
                     <label className={etiqueta}>
-                      A nombre de
+                      Nombre
                       <input value={aNombreDe} onChange={(e) => setANombreDe(e.target.value)} required maxLength={120} placeholder="Nombre que llevará la factura" className={input} />
                     </label>
                     <label className={etiqueta}>
@@ -482,6 +528,7 @@ function Contenido() {
                       <input value={aNombreNit} onChange={(e) => setANombreNit(e.target.value)} required maxLength={20} placeholder="1234567-9 o C/F" autoComplete="off" aria-invalid={nitMalo} className={`${input} uppercase ${nitMalo ? "border-red-400" : ""}`} />
                       {nitMalo && <span className="font-normal text-red-600">Solo números, con una K opcional al final, o C/F</span>}
                     </label>
+                    <p className="text-xs text-stone-500 sm:col-span-2">Al registrar la factura también queda guardado en Clientes, para la próxima vez.</p>
                   </div>
                 )}
               </div>

@@ -2,8 +2,8 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { inventarioApi, type MovimientoInventario, type Salida } from "@/lib/api";
-import { formatoCantidad, formatoDia, formatoSalida } from "@/lib/formato";
-import { datosSalida, descargarSalidaExcel, descargarSalidaPdf, filasKardexSalida } from "@/lib/salida";
+import { formatoCantidad, formatoDia, formatoPrecio, formatoQuetzales, formatoSalida } from "@/lib/formato";
+import { datosSalida, descargarComprobantePdf, descargarSalidaExcel, descargarSalidaPdf, filasKardexSalida, llevaComprobante } from "@/lib/salida";
 import { FichaDialogo } from "./ficha-dialogo";
 
 /** La ficha de una salida de bodega con su kárdex, para ver, imprimir o descargar. */
@@ -48,6 +48,7 @@ export function SalidaVista({ salida: s, onCerrar, acciones }: { salida: Salida;
       acciones={acciones}
       listo={!cargandoKardex}
       error={error}
+      onComprobante={llevaComprobante(s) ? () => descargarComprobantePdf(s) : undefined}
       onPdf={() => descargarSalidaPdf(s, filas)}
       onExcel={() => descargarSalidaExcel(s, filas)}
       onCerrar={onCerrar}
@@ -62,6 +63,8 @@ export function SalidaVista({ salida: s, onCerrar, acciones }: { salida: Salida;
             <tr className="bg-stone-800 text-left text-white">
               <th className="px-3 py-2">Materia prima</th>
               <th className="px-3 py-2 text-right">Cantidad</th>
+              <th className="px-3 py-2 text-right">Precio</th>
+              <th className="px-3 py-2 text-right">Subtotal</th>
               <th className="px-3 py-2 text-right">Existencia antes</th>
               <th className="px-3 py-2 text-right">Quedó en</th>
             </tr>
@@ -73,6 +76,8 @@ export function SalidaVista({ salida: s, onCerrar, acciones }: { salida: Salida;
                   {f.linea.producto.nombre} <span className="text-xs text-stone-500">({f.linea.producto.codigo})</span>
                 </td>
                 <td className="px-3 py-2 text-right font-medium text-red-700 tabular-nums">−{formatoCantidad(f.linea.cantidad)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{formatoPrecio(f.linea.precioUnitario)}</td>
+                <td className="px-3 py-2 text-right tabular-nums">{formatoQuetzales(f.linea.subtotal)}</td>
                 <td className="px-3 py-2 text-right text-stone-500 tabular-nums">{numero(f.antes)}</td>
                 <td className="px-3 py-2 text-right font-semibold tabular-nums">{numero(f.despues)}</td>
               </tr>
@@ -82,6 +87,8 @@ export function SalidaVista({ salida: s, onCerrar, acciones }: { salida: Salida;
             <tr className="bg-stone-100 font-bold">
               <td className="px-3 py-2">TOTAL</td>
               <td className="px-3 py-2 text-right tabular-nums">−{formatoCantidad(s.lineas.reduce((t, l) => t + l.cantidad, 0))}</td>
+              <td />
+              <td className="px-3 py-2 text-right text-base tabular-nums">{formatoQuetzales(s.total)}</td>
               <td colSpan={2} />
             </tr>
           </tfoot>

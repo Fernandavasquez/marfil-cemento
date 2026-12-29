@@ -43,7 +43,7 @@ export function PedidoVista({ nota: n, onCerrar, acciones }: { nota: NotaEntrada
       subtitulo="Nota de entrada de materia prima"
       estado={<EstadoNota nota={n} compacto />}
       datos={datosPedido(n)}
-      datosMono={["Autorización", "Factura"]}
+      datosMono={["Autorización", "Factura", "SAP"]}
       acciones={acciones}
       listo={!cargandoKardex}
       error={error}

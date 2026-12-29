@@ -119,20 +119,24 @@ export class FacturasService {
   }
 
   /**
-   * Las salidas a ligar deben existir, ser del cliente de la factura, no estar anuladas ni en otra
-   * factura vigente. Se bloquean para que dos facturas no tomen la misma salida a la vez.
+   * Las salidas a ligar deben existir, ser del cliente de la factura, no estar anuladas, ni en otra
+   * factura vigente, ni marcadas "sin factura". Se bloquean para que dos facturas no tomen la misma salida a la vez.
    */
   private async revisarSalidas(manager: EntityManager, salidaIds: string[], clienteId: string) {
     if (!salidaIds.length) return;
     const filas = (await manager.query(
-      `SELECT id, numero, cliente_id, estado FROM salidas WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      `SELECT id, numero, cliente_id, estado, con_factura FROM salidas WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
       [salidaIds],
-    )) as { id: string; numero: number; cliente_id: string; estado: string }[];
+    )) as { id: string; numero: number; cliente_id: string; estado: string; con_factura: boolean }[];
     if (filas.length !== salidaIds.length) throw new NotFoundException('Una de las salidas ya no existe: vuelve a cargar la lista');
     const ajena = filas.find((s) => s.cliente_id !== clienteId);
     if (ajena) throw new BadRequestException(`La salida ${textoSalida(ajena.numero)} es de otro cliente`);
     const anulada = filas.find((s) => s.estado === 'anulada');
     if (anulada) throw new ConflictException(`La salida ${textoSalida(anulada.numero)} está anulada`);
+    const sinFactura = filas.find((s) => !s.con_factura);
+    if (sinFactura) {
+      throw new ConflictException(`La salida ${textoSalida(sinFactura.numero)} es sin factura: cámbiala primero a "con factura" en Salidas de bodega`);
+    }
     const facturadas = await facturasDeSalidas(manager, salidaIds);
     const ocupada = filas.find((s) => facturadas.has(s.id));
     if (ocupada) {
@@ -142,26 +146,41 @@ export class FacturasService {
     }
   }
 
-  /** Ventas de los últimos 12 meses (con el actual) y lo que más se vendió en ese tiempo. */
+  /**
+   * Ventas de los últimos 12 meses (con el actual) y lo que más se vendió en ese tiempo.
+   * Son ventas las facturas y las salidas que el cliente pidió sin factura.
+   */
   async estadisticas(): Promise<Estadisticas> {
     const meses = ultimosMeses(hoyGuatemala().slice(0, 7), 12);
     const desde = `${meses[0]}-01`;
     const hasta = hoyGuatemala();
     const q = (sql: string) => this.facturasRepo.manager.query(sql, [desde, hasta]);
     const [porMes, materia, clientes] = await Promise.all([
-      q(`SELECT mes, SUM(facturado) AS facturado, SUM(cobrado) AS cobrado, SUM(facturas)::int AS facturas FROM (
-           SELECT to_char(fecha, 'YYYY-MM') AS mes, total AS facturado, 0 AS cobrado, 1 AS facturas FROM facturas
+      q(`SELECT mes, SUM(facturado) AS facturado, SUM(sin_factura) AS "sinFactura", SUM(cobrado) AS cobrado, SUM(facturas)::int AS facturas FROM (
+           SELECT to_char(fecha, 'YYYY-MM') AS mes, total AS facturado, 0 AS sin_factura, 0 AS cobrado, 1 AS facturas FROM facturas
            WHERE estado = 'vigente' AND fecha BETWEEN $1 AND $2
            UNION ALL
-           SELECT to_char(fecha, 'YYYY-MM'), 0, monto, 0 FROM cobros WHERE estado = 'vigente' AND fecha BETWEEN $1 AND $2
+           SELECT to_char(s.fecha, 'YYYY-MM'), 0, l.subtotal, 0, 0 FROM salidas s JOIN salidas_lineas l ON l.salida_id = s.id
+           WHERE s.estado = 'vigente' AND NOT s.con_factura AND s.fecha BETWEEN $1 AND $2
+           UNION ALL
+           SELECT to_char(fecha, 'YYYY-MM'), 0, 0, monto, 0 FROM cobros WHERE estado = 'vigente' AND fecha BETWEEN $1 AND $2
          ) t GROUP BY mes`),
       q(`SELECT p.id, p.nombre, SUM(l.subtotal) AS monto, SUM(l.cantidad) AS cantidad
-         FROM facturas f JOIN facturas_lineas l ON l.factura_id = f.id JOIN productos p ON p.id = l.producto_id
-         WHERE f.estado = 'vigente' AND f.fecha BETWEEN $1 AND $2
+         FROM (
+           SELECT l.producto_id, l.subtotal, l.cantidad FROM facturas f JOIN facturas_lineas l ON l.factura_id = f.id
+           WHERE f.estado = 'vigente' AND f.fecha BETWEEN $1 AND $2
+           UNION ALL
+           SELECT l.producto_id, l.subtotal, l.cantidad FROM salidas s JOIN salidas_lineas l ON l.salida_id = s.id
+           WHERE s.estado = 'vigente' AND NOT s.con_factura AND s.fecha BETWEEN $1 AND $2
+         ) l JOIN productos p ON p.id = l.producto_id
          GROUP BY p.id, p.nombre ORDER BY monto DESC LIMIT 8`),
-      q(`SELECT c.id, c.nombre, SUM(f.total) AS monto, COUNT(*)::int AS cantidad
-         FROM facturas f JOIN clientes c ON c.id = f.cliente_id
-         WHERE f.estado = 'vigente' AND f.fecha BETWEEN $1 AND $2
+      q(`SELECT c.id, c.nombre, SUM(v.total) AS monto, COUNT(*)::int AS cantidad
+         FROM (
+           SELECT cliente_id, total FROM facturas WHERE estado = 'vigente' AND fecha BETWEEN $1 AND $2
+           UNION ALL
+           SELECT s.cliente_id, (SELECT SUM(l.subtotal) FROM salidas_lineas l WHERE l.salida_id = s.id) FROM salidas s
+           WHERE s.estado = 'vigente' AND NOT s.con_factura AND s.fecha BETWEEN $1 AND $2
+         ) v JOIN clientes c ON c.id = v.cliente_id
          GROUP BY c.id, c.nombre ORDER BY monto DESC LIMIT 8`),
     ]);
     const top = (filas: Record<string, unknown>[]): TopVenta[] =>
@@ -208,7 +227,7 @@ export class FacturasService {
   }
 
   /**
-   * Por cliente y materia prima: lo despachado (salidas de bodega) contra lo facturado
+   * Por cliente y materia prima: lo despachado (salidas de bodega, sin las que no llevan factura) contra lo facturado
    * (facturas vigentes), y lo que falta por facturar, comparando las cantidades del periodo.
    * Para saber qué salida en particular falta facturar, ver las salidas "sin factura".
    */
@@ -220,7 +239,7 @@ export class FacturasService {
       `WITH d AS (
          SELECT s.cliente_id, l.producto_id, SUM(l.cantidad) AS despachado
          FROM salidas s JOIN salidas_lineas l ON l.salida_id = s.id
-         WHERE s.estado = 'vigente' AND ($1::date IS NULL OR s.fecha >= $1) AND ($2::date IS NULL OR s.fecha <= $2)
+         WHERE s.estado = 'vigente' AND s.con_factura AND ($1::date IS NULL OR s.fecha >= $1) AND ($2::date IS NULL OR s.fecha <= $2)
            AND ($3::uuid IS NULL OR s.cliente_id = $3)
          GROUP BY 1, 2
        ), f AS (

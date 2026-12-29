@@ -51,8 +51,12 @@ export function datosPedido(n: NotaEntrada): [string, string][] {
     ["Registrado", `${formatoFecha(n.creadoEn)}${n.registradoPor ? ` · ${n.registradoPor.nombre}` : ""}`],
   ];
   if (n.liberadoEn) datos.push(["Liberado", `${formatoFecha(n.liberadoEn)}${n.liberadoPor ? ` · ${n.liberadoPor.nombre}` : ""}`]);
+  if (n.piloto) datos.push(["Piloto", n.piloto]);
+  if (n.placa) datos.push(["Placa", n.placa]);
+  if (n.destino) datos.push(["Destino", n.destino]);
   if (n.facturadoEn) {
     datos.push(["Factura", `${n.facturaNumero ?? ""}${n.facturaFecha ? ` · ${formatoDia(n.facturaFecha)}` : ""}`]);
+    if (n.facturaSap) datos.push(["SAP", n.facturaSap]);
     if (n.facturaObservaciones) datos.push(["Observaciones de la factura", n.facturaObservaciones]);
   }
   return datos;

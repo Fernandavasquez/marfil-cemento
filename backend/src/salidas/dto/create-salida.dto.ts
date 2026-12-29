@@ -3,7 +3,9 @@ import {
   ArrayMaxSize,
   ArrayMinSize,
   IsArray,
+  IsBoolean,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
@@ -24,6 +26,13 @@ export class LineaSalidaDto {
   @Min(1, { message: 'La cantidad debe ser mayor que cero' })
   @Max(10_000_000)
   cantidad: number;
+
+  /** Precio de venta c/u. Si no se envía, se usa el precio de venta de la materia prima. */
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 4 }, { message: 'El precio puede tener como máximo 4 decimales' })
+  @Min(0, { message: 'El precio no puede ser negativo' })
+  @Max(10_000_000)
+  precioUnitario?: number;
 }
 
 export class CreateSalidaDto {
@@ -40,6 +49,11 @@ export class CreateSalidaDto {
   @ValidateNested({ each: true })
   @Type(() => LineaSalidaDto)
   lineas: LineaSalidaDto[];
+
+  /** ¿El cliente quiere factura? Si no se envía, sí. */
+  @IsOptional()
+  @IsBoolean({ message: 'Indica si el cliente quiere factura' })
+  conFactura?: boolean;
 
   @IsOptional()
   @IsString()

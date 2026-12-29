@@ -36,6 +36,8 @@ describe('bitácora', () => {
       'Factura A-12 · Ferretería · Q1,500.50',
     );
     expect(referenciaDe('POST /cobros', { monto: 250, factura: { serie: '', numero: '7', cliente } }, null, {})).toBe('Q250.00 · factura 7 · Ferretería');
+    expect(referenciaDe('POST /cobros', { monto: 250, factura: null, salida: { numero: 8, cliente } }, null, {})).toBe('Q250.00 · salida 8 · Ferretería');
+    expect(detalleDe('PATCH /salidas/:id/factura', { conFactura: false })).toBe('Sin factura');
     expect(referenciaDe('POST /notas-entrada/:id/liberar', { numeroPedido: '9900010' }, null, {})).toBe('Pedido 9900010');
     expect(referenciaDe('PATCH /productos/minimos', null, { minimos: [{}, {}] }, {})).toBe('2 materias primas');
     expect(referenciaDe('DELETE /cierres/:mes', null, null, { mes: '2026-10' })).toBe('octubre 2026');
@@ -43,6 +45,7 @@ describe('bitácora', () => {
 
   it('el detalle guarda el motivo y los campos cambiados, nunca contraseñas', () => {
     expect(detalleDe('POST /facturas/:id/anular', { motivo: 'Error en el NIT' })).toBe('Motivo: Error en el NIT');
+    expect(detalleDe('POST /notas-entrada/:id/liberar', { piloto: 'Juan', placa: 'C-1', destino: 'Bodega' })).toBe('Recogió: Juan · Placa: C-1 · Destino: Bodega');
     expect(detalleDe('PATCH /usuarios/:id', { nombre: 'Ana', password: 'secreta', activo: false })).toBe('Lo desactivó · Cambió: nombre');
     expect(detalleDe('PATCH /auth/password', { actual: 'a', nueva: 'b' })).toBe('');
   });

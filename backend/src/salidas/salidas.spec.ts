@@ -12,8 +12,8 @@ import { SalidasService } from './salidas.service.js';
 
 const usuario = { id: 'u1', rol: RolUsuario.BODEGUERO } as Usuario;
 const productos = {
-  a: { id: 'a', nombre: 'Cemento UGC', activo: true },
-  b: { id: 'b', nombre: 'Cal Horcalsa', activo: true },
+  a: { id: 'a', nombre: 'Cemento UGC', activo: true, precioVenta: 85 },
+  b: { id: 'b', nombre: 'Cal Horcalsa', activo: true, precioVenta: 70 },
   x: { id: 'x', nombre: 'Hierro 8 mm', activo: false },
 };
 
@@ -28,7 +28,7 @@ const crear = (cliente = { id: 'c1', nombre: 'Ferretería', activo: true }) => {
     update: vi.fn(async (..._args: unknown[]) => ({})),
   };
   const repo = {
-    findOne: vi.fn(async () => ({ id: 's1' })),
+    findOne: vi.fn(async (): Promise<object> => ({ id: 's1', lineas: [] })),
     manager: { transaction: vi.fn(async (fn: (m: unknown) => unknown) => fn(manager)), query: vi.fn(async () => []) },
   };
   const inventario = { mover: vi.fn(async (..._args: unknown[]) => ({})) };
@@ -38,7 +38,7 @@ const crear = (cliente = { id: 'c1', nombre: 'Ferretería', activo: true }) => {
     { findOne: vi.fn(async (id: keyof typeof productos) => productos[id]) } as unknown as ProductosService,
     inventario as unknown as InventarioService,
   );
-  return { manager, inventario, service };
+  return { manager, repo, inventario, service };
 };
 
 const base = { fecha: '2026-12-15', clienteId: 'c1' };
@@ -52,6 +52,21 @@ describe('SalidasService.create', () => {
       expect.objectContaining({ productoId: 'a', cantidad: -40, tipo: 'salida', salidaId: 's1' }),
       expect.objectContaining({ productoId: 'b', cantidad: -5 }),
     ]);
+  });
+
+  it('guarda el precio enviado o, si falta, el precio de venta, con su subtotal', async () => {
+    const { manager, service } = crear();
+    await service.create({ ...base, lineas: [{ productoId: 'a', cantidad: 7, precioUnitario: 1.005 }, { productoId: 'b', cantidad: 5 }] }, usuario);
+    const { lineas } = manager.save.mock.calls[0][0] as Salida;
+    expect(lineas.map((l) => [l.precioUnitario, l.subtotal])).toEqual([[1.005, 7.04], [70, 350]]);
+  });
+
+  it('calcula el total, y con el precio actual si la salida no tenía precio', async () => {
+    const { repo, service } = crear();
+    repo.findOne.mockResolvedValueOnce({ id: 's1', lineas: [{ cantidad: 2, precioUnitario: 80, subtotal: 160, producto: productos.a }, { cantidad: 1, precioUnitario: 0, subtotal: 0, producto: productos.b }] });
+    expect(await service.findOne('s1')).toMatchObject({ total: 160, precioEstimado: false });
+    repo.findOne.mockResolvedValueOnce({ id: 's1', lineas: [{ cantidad: 3, precioUnitario: null, subtotal: null, producto: productos.a }] });
+    expect(await service.findOne('s1')).toMatchObject({ total: 255, precioEstimado: true });
   });
 
   it('rechaza materia prima repetida o desactivada, cliente desactivado y fecha futura', async () => {
@@ -74,6 +89,43 @@ describe('CreateSalidaDto', () => {
   });
 });
 
+describe('salidas sin factura', () => {
+  const linea = [{ productoId: 'a', cantidad: 2 }];
+  it('por omisión lleva factura; sin factura necesita precio', async () => {
+    const { manager, service } = crear();
+    await service.create({ ...base, lineas: linea }, usuario);
+    await service.create({ ...base, lineas: linea, conFactura: false }, usuario);
+    expect(manager.save.mock.calls.map((c) => (c[0] as Salida).conFactura)).toEqual([true, false]);
+    await expect(service.create({ ...base, lineas: [{ ...linea[0]!, precioUnitario: 0 }], conFactura: false }, usuario)).rejects.toThrow(/necesita precio/);
+    expect(manager.save).toHaveBeenCalledTimes(2);
+  });
+
+  it('al pasar a sin factura deja fijo el precio que faltaba', async () => {
+    const { manager, service } = crear();
+    manager.findOne.mockResolvedValueOnce({ id: 's1', numero: 8, fecha: '2026-12-10', estado: 'vigente', conFactura: true });
+    manager.find.mockResolvedValueOnce([{ id: 'l1', cantidad: 3, precioUnitario: null, subtotal: null, producto: productos.a }]);
+    await service.cambiarFactura('s1', false);
+    expect(manager.update.mock.calls.map((c) => c[2])).toEqual([{ precioUnitario: 85, subtotal: 255 }, { conFactura: false }]);
+  });
+
+  it('no cambia ni anula una salida con cobros vigentes, ni cambia una ya facturada', async () => {
+    const cobrada = () => {
+      const c = crear();
+      // Mes abierto, sin factura, con cobros.
+      c.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]).mockResolvedValueOnce([{ pagado: '100' }]);
+      return c;
+    };
+    const uno = cobrada();
+    await expect(uno.service.cambiarFactura('s1', true)).rejects.toThrow(/S-000008 tiene cobros por/);
+    const dos = cobrada();
+    await expect(dos.service.anular('s1', 'error', usuario)).rejects.toThrow(/anúlalos primero/);
+    const tres = crear();
+    tres.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([{ salida_id: 's1', id: 'f1', serie: '', numero: '45' }]);
+    await expect(tres.service.cambiarFactura('s1', false)).rejects.toThrow(/ya está en la factura 45/);
+    for (const c of [uno, dos, tres]) expect(c.manager.update).not.toHaveBeenCalled();
+  });
+});
+
 describe('SalidaPolicy', () => {
   const policy = new SalidaPolicy();
   const con = (rol: RolUsuario) => ({ rol }) as Usuario;
@@ -82,6 +134,8 @@ describe('SalidaPolicy', () => {
     expect(policy.registrar(con(RolUsuario.CAJA))).toBe(false);
     expect(policy.ver(con(RolUsuario.VENDEDOR))).toBe(true);
     expect(policy.anular(con(RolUsuario.BODEGUERO))).toBe(false);
+    expect(policy.cambiarFactura(con(RolUsuario.BODEGUERO))).toBe(false);
+    expect(policy.cambiarFactura(con(RolUsuario.CAJA))).toBe(true);
     expect(policy.anular(con(RolUsuario.ADMIN))).toBe(true);
   });
 });

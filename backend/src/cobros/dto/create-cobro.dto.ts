@@ -12,8 +12,15 @@ import {
 import { FormaCobro } from '../entities/cobro.entity.js';
 
 export class CreateCobroDto {
+  /** La factura que paga, o… */
+  @IsOptional()
   @IsUUID('4', { message: 'Elige la factura' })
-  facturaId: string;
+  facturaId?: string;
+
+  /** …la salida que el cliente pidió sin factura. Se envía una de las dos. */
+  @IsOptional()
+  @IsUUID('4', { message: 'Elige la salida' })
+  salidaId?: string;
 
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'fecha debe ser AAAA-MM-DD' })
   fecha: string;

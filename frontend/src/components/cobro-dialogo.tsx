@@ -1,14 +1,15 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState, type ReactNode } from "react";
-import { bancosApi, cobrosApi, type Banco, type Cobro, type FormaCobro } from "@/lib/api";
-import { FORMAS_COBRO, pideBanco, textoForma } from "@/lib/cobros";
+import { bancosApi, cobrosApi, type Banco, type Cobro, type FormaCobro, type TipoDocumento } from "@/lib/api";
+import { clienteCobro, documentoCobro, FORMAS_COBRO, pideBanco, textoForma } from "@/lib/cobros";
 import { formatoDia, formatoFactura, formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
 
-/** Lo que el diálogo necesita saber de la factura. */
+/** Lo que el diálogo necesita saber de la factura, o de la salida sin factura. */
 export interface FacturaACobrar {
   id: string;
+  tipo: TipoDocumento;
   serie: string;
   numero: string;
   fecha: string;
@@ -45,7 +46,7 @@ function Dialogo({ titulo, onCerrar, children }: { titulo: string; onCerrar: () 
 const input = "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
 const etiqueta = "flex flex-col gap-1 text-xs font-medium text-stone-600";
 
-/** Registra un pago completo o un abono a la factura. */
+/** Registra un pago completo o un abono a la factura o a la salida sin factura. */
 export function RegistrarCobroDialogo({
   factura,
   onCerrar,
@@ -84,7 +85,7 @@ export function RegistrarCobroDialogo({
     try {
       onGuardado(
         await cobrosApi.crear({
-          facturaId: factura.id,
+          ...(factura.tipo === "salida" ? { salidaId: factura.id } : { facturaId: factura.id }),
           fecha,
           monto: valor,
           forma,
@@ -100,12 +101,12 @@ export function RegistrarCobroDialogo({
   }
 
   return (
-    <Dialogo titulo={`Registrar cobro de la factura ${formatoFactura(factura)}`} onCerrar={onCerrar}>
+    <Dialogo titulo={`Registrar cobro de la ${factura.tipo} ${formatoFactura(factura)}`} onCerrar={onCerrar}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4 p-6">
         <div>
           <h2 className="text-lg font-semibold">Registrar cobro</h2>
           <p className="text-sm text-stone-600">
-            Factura <span className="font-mono">{formatoFactura(factura)}</span> del {formatoDia(factura.fecha)} · {factura.clienteNombre}
+            {factura.tipo === "salida" ? "Salida sin factura" : "Factura"} <span className="font-mono">{formatoFactura(factura)}</span> del {formatoDia(factura.fecha)} · {factura.clienteNombre}
           </p>
         </div>
 
@@ -180,7 +181,7 @@ export function RegistrarCobroDialogo({
           {excede
             ? `El monto pasa del saldo por ${formatoQuetzales(-quedaria)}.`
             : quedaria === 0
-              ? "Con este pago la factura queda pagada."
+              ? `Con este pago la ${factura.tipo} queda pagada.`
               : `Es un abono: quedará un saldo de ${formatoQuetzales(quedaria)}.`}
         </p>
         {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
@@ -202,7 +203,7 @@ export function RegistrarCobroDialogo({
   );
 }
 
-/** Pide el motivo antes de anular un cobro. El saldo de la factura vuelve a subir. */
+/** Pide el motivo antes de anular un cobro. El saldo vuelve a subir. */
 export function AnularCobroDialogo({ cobro, onCerrar, onAnulado }: { cobro: Cobro; onCerrar: () => void; onAnulado: (c: Cobro) => void }) {
   const [motivo, setMotivo] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -225,7 +226,7 @@ export function AnularCobroDialogo({ cobro, onCerrar, onAnulado }: { cobro: Cobr
         <div>
           <h2 className="text-lg font-semibold">Anular el cobro de {formatoQuetzales(cobro.monto)}</h2>
           <p className="text-sm text-stone-600">
-            {cobro.factura.cliente.nombre} · factura <span className="font-mono">{formatoFactura(cobro.factura)}</span> · {textoForma(cobro.forma)} del {formatoDia(cobro.fecha)}. El saldo de la factura vuelve a subir. No se puede deshacer.
+            {clienteCobro(cobro)} · {cobro.salida ? "salida" : "factura"} <span className="font-mono">{documentoCobro(cobro)}</span> · {textoForma(cobro.forma)} del {formatoDia(cobro.fecha)}. El saldo vuelve a subir. No se puede deshacer.
           </p>
         </div>
         <label className={etiqueta}>

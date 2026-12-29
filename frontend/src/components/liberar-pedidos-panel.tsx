@@ -12,6 +12,7 @@ import {
 import { formatoQuetzales } from "@/lib/formato";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
+import { LiberarDialogo } from "./liberar-dialogo";
 import { NotasListaCompacta } from "./notas-lista-compacta";
 import { reporteNotas } from "@/lib/reportes";
 
@@ -29,6 +30,7 @@ export function LiberarPedidosPanel() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
+  const [liberando, setLiberando] = useState<NotaEntrada | null>(null);
   const [procesando, setProcesando] = useState<string | null>(null);
 
   const filtro = useCallback(
@@ -69,38 +71,14 @@ export function LiberarPedidosPanel() {
     setNotas(await notasEntradaApi.listar(filtro()));
   }
 
-  async function liberar(nota: NotaEntrada) {
-    const ok = await confirmar({
-      titulo: `Liberar el pedido ${nota.numeroPedido}`,
-      mensaje: (
-        <>
-          <p>Confirma que el piloto ya recogió en {nota.lugarEntrega}:</p>
-          <ul className="my-2 list-disc pl-5">
-            {nota.lineas.map((l) => (
-              <li key={l.id}>
-                <strong>{l.cantidad.toLocaleString("es-GT")}</strong> {l.producto.nombre}
-              </li>
-            ))}
-          </ul>
-          <p>
-            El pedido pasará a <strong>Liberados</strong> y esta materia prima se sumará a la existencia. No se puede deshacer.
-          </p>
-        </>
-      ),
-      confirmar: "Liberar pedido",
-    });
-    if (!ok) return;
-    setProcesando(nota.id);
+  async function alLiberar(nota: NotaEntrada) {
+    setLiberando(null);
+    setError(null);
+    setExito(`Pedido ${nota.numeroPedido} liberado: lo recogió ${nota.piloto} (${nota.placa}), con destino a ${nota.destino}.`);
     try {
-      await notasEntradaApi.liberar(nota.id);
-      setError(null);
-      setExito(`Pedido ${nota.numeroPedido} liberado.`);
       await recargar();
     } catch (e) {
-      setExito(null);
-      setError(e instanceof Error ? e.message : "Error al liberar");
-    } finally {
-      setProcesando(null);
+      setError(e instanceof Error ? e.message : "Error al actualizar la lista");
     }
   }
 
@@ -134,6 +112,7 @@ export function LiberarPedidosPanel() {
   return (
     <div className="flex flex-col gap-6">
       {dialogo}
+      {liberando && <LiberarDialogo nota={liberando} onCerrar={() => setLiberando(null)} onLiberado={alLiberar} />}
       <section className="flex flex-col gap-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
         <label className="flex flex-col gap-1 text-sm font-medium text-stone-700">
           Buscar por número de pedido
@@ -209,7 +188,7 @@ export function LiberarPedidosPanel() {
             ? (n) => (
                 <div className="flex justify-end gap-3">
                   <button
-                    onClick={() => liberar(n)}
+                    onClick={() => setLiberando(n)}
                     disabled={procesando === n.id}
                     className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-600 disabled:opacity-50"
                   >

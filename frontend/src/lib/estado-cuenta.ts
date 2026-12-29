@@ -27,7 +27,7 @@ export async function descargarEstadoCuentaExcel(e: EstadoCuenta) {
       ["NIT", formatoNit(e.cliente.nit)],
       ["Periodo", periodoTexto(e)],
       ["Saldo anterior", formatoQuetzales(e.saldoAnterior)],
-      ["Facturado en el periodo", formatoQuetzales(e.cargos)],
+      ["Vendido en el periodo", formatoQuetzales(e.cargos)],
       ["Pagado en el periodo", formatoQuetzales(e.abonos)],
       ["Saldo al " + formatoDia(e.hasta), formatoQuetzales(e.saldoFinal)],
     ],
@@ -35,7 +35,7 @@ export async function descargarEstadoCuentaExcel(e: EstadoCuenta) {
       filas,
       columnas: [
         { titulo: "Fecha", valor: (m) => formatoDia(m.fecha), ancho: 12 },
-        { titulo: "Factura", valor: (m) => m.documento, ancho: 14 },
+        { titulo: "Documento", valor: (m) => m.documento, ancho: 14 },
         { titulo: "Detalle", valor: (m) => m.detalle, ancho: 40 },
         { titulo: "Cargo", valor: (m) => m.cargo || null, tipo: "dinero", ancho: 16, total: true },
         { titulo: "Abono", valor: (m) => m.abono || null, tipo: "dinero", ancho: 16, total: true },
@@ -92,7 +92,7 @@ export async function descargarEstadoCuentaPdf(e: EstadoCuenta) {
   if (e.cliente.direccion) linea("Dirección", e.cliente.direccion.slice(0, 40), margen + 10, y + 44);
   if (e.cliente.telefono) linea("Teléfono", e.cliente.telefono, margen + 10, y + 58);
   linea("Saldo anterior", formatoQuetzales(e.saldoAnterior), mitad, y + 16);
-  linea("Facturado", formatoQuetzales(e.cargos), mitad, y + 30);
+  linea("Vendido", formatoQuetzales(e.cargos), mitad, y + 30);
   linea("Pagado", formatoQuetzales(e.abonos), mitad, y + 44);
   linea(`Saldo al ${formatoDia(e.hasta)}`, formatoQuetzales(e.saldoFinal), mitad, y + 58, true);
   y += 90;
@@ -115,7 +115,7 @@ export async function descargarEstadoCuentaPdf(e: EstadoCuenta) {
   autoTable(doc, {
     ...estilos,
     startY: y,
-    head: [["Fecha", "Factura", "Detalle", "Cargo", "Abono", "Saldo"]],
+    head: [["Fecha", "Documento", "Detalle", "Cargo", "Abono", "Saldo"]],
     body: [
       [formatoDia(e.desde), "", "Saldo anterior", "", "", formatoQuetzales(e.saldoAnterior)],
       ...e.movimientos.map((m) => [formatoDia(m.fecha), m.documento, m.detalle, m.cargo ? formatoQuetzales(m.cargo) : "", m.abono ? formatoQuetzales(m.abono) : "", formatoQuetzales(m.saldo)]),
@@ -129,11 +129,11 @@ export async function descargarEstadoCuentaPdf(e: EstadoCuenta) {
   y = finTabla() + 22;
 
   if (e.pendientes?.facturas.length) {
-    titulo(`Facturas pendientes de pago al ${formatoDia(e.hasta)}`);
+    titulo(`Pendiente de pago al ${formatoDia(e.hasta)}`);
     autoTable(doc, {
       ...estilos,
       startY: y,
-      head: [["Factura", "Fecha", "Días", "Total", "Pagado", "Saldo"]],
+      head: [["Documento", "Fecha", "Días", "Total", "Pagado", "Saldo"]],
       body: e.pendientes.facturas.map((f) => [formatoFactura(f), formatoDia(f.fecha), String(f.dias), formatoQuetzales(f.total), formatoQuetzales(f.pagado), formatoQuetzales(f.saldo)]),
       foot: [["", "", "", "", "Total", formatoQuetzales(e.pendientes.saldo)]],
       columnStyles: { 2: { halign: "right" }, 3: { halign: "right" }, 4: { halign: "right" }, 5: { halign: "right", fontStyle: "bold" } },

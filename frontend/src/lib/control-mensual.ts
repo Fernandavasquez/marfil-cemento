@@ -31,7 +31,8 @@ export const CONCEPTOS: Concepto[] = [
   { clave: "ajustes", titulo: () => "Ajustes del mes", fondo: "DDEBF7", ayuda: "Correcciones por conteo físico después del día 1" },
   { clave: "final", titulo: (c) => `Inventario ${formatoDia(c.hasta)}`, fondo: "FFFFFF", ayuda: "Total − ventas reales (± ajustes)" },
   { clave: "facturado", titulo: () => "Total ya facturado", fondo: "FFFF00", ayuda: "Cantidades de las facturas a clientes vigentes del mes" },
-  { clave: "porSacar", titulo: () => "Por sacar", fondo: "92D050", ayuda: "Total ya facturado − ventas reales: lo facturado que aún no sale de bodega. Negativo: salió más de lo facturado" },
+  { clave: "sinFactura", titulo: () => "Ventas sin factura", fondo: "FFF2CC", ayuda: "Salidas del mes de clientes que no quieren factura: no quedan pendientes de facturar" },
+  { clave: "porSacar", titulo: () => "Por sacar", fondo: "92D050", ayuda: "Total ya facturado − ventas reales (sin contar las ventas sin factura): lo facturado que aún no sale de bodega. Negativo: salió más de lo facturado" },
   { clave: "restanteAnterior", titulo: () => "Restante del mes anterior", fondo: "FF0000", fuerte: true, ayuda: "Pendiente de facturación con que cerró el mes anterior" },
   { clave: "pendiente", titulo: () => "Pendiente de facturación", fondo: "FFFFFF", ayuda: "Restante del mes anterior − por sacar" },
 ];
@@ -64,10 +65,10 @@ export function filasValorizacion(c: ControlMensual) {
   return c.categorias.flatMap((cat, i) => cat.productos.map((p) => ({ categoria: cat.nombre, color: colorCategoria(i), p })));
 }
 
-/** Las filas que se muestran: "Ajustes del mes" solo si hubo alguno. */
+/** Las filas que se muestran: "Ajustes del mes" y "Ventas sin factura" solo si hubo alguna. */
 export const conceptosVisibles = (c: ControlMensual) => {
-  const hayAjustes = c.categorias.some((cat) => cat.productos.some((p) => p.ajustes !== 0));
-  return CONCEPTOS.filter((k) => k.clave !== "ajustes" || hayAjustes);
+  const hay = (clave: keyof FilaControl) => c.categorias.some((cat) => cat.productos.some((p) => p[clave] !== 0));
+  return CONCEPTOS.filter((k) => (k.clave !== "ajustes" && k.clave !== "sinFactura") || hay(k.clave));
 };
 
 /** "Cemento UGC" en la categoría Cemento se muestra como "UGC". */

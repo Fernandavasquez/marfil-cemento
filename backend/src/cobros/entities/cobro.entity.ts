@@ -1,4 +1,5 @@
 import {
+  Check,
   Column,
   CreateDateColumn,
   Entity,
@@ -10,6 +11,7 @@ import {
 import { Banco } from '../../bancos/entities/banco.entity.js';
 import { decimalTransformer } from '../../common/decimal.transformer.js';
 import { Factura } from '../../facturas/entities/factura.entity.js';
+import { Salida } from '../../salidas/entities/salida.entity.js';
 import { Usuario } from '../../usuarios/entities/usuario.entity.js';
 
 export enum FormaCobro {
@@ -21,20 +23,27 @@ export enum FormaCobro {
 
 export enum EstadoCobro {
   VIGENTE = 'vigente',
-  /** Anulado: se conserva, pero ya no rebaja el saldo de la factura. */
+  /** Anulado: se conserva, pero ya no rebaja el saldo. */
   ANULADO = 'anulado',
 }
 
-/** Pago o abono de un cliente a una de sus facturas. */
+/** Pago o abono de un cliente a una de sus facturas, o a una salida que pidió sin factura (una de las dos). */
 @Entity('cobros')
 @Index('IDX_cobros_factura', ['factura'])
+@Index('IDX_cobros_salida', ['salida'])
+@Check('CK_cobros_documento', '(factura_id IS NULL) <> (salida_id IS NULL)')
 export class Cobro {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @ManyToOne(() => Factura, { nullable: false, onDelete: 'RESTRICT' })
+  @ManyToOne(() => Factura, { nullable: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'factura_id' })
-  factura: Factura;
+  factura: Factura | null;
+
+  /** La salida sin factura que paga. */
+  @ManyToOne(() => Salida, { nullable: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'salida_id' })
+  salida: Salida | null;
 
   /** Día en que se recibió el pago, AAAA-MM-DD. */
   @Column({ type: 'date' })

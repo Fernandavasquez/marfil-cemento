@@ -71,7 +71,7 @@ export class ControlMensualService {
     const hasta = finDeMes(mes);
     const q = this.productosRepo.manager;
 
-    const [productos, movimientos, facturadoMes, historia, iniciales, compras] = await Promise.all([
+    const [productos, movimientos, facturadoMes, sinFacturaMes, historia, iniciales, compras] = await Promise.all([
       this.productosRepo.find({ relations: { categoria: true }, loadEagerRelations: false, order: { codigo: 'ASC' } }),
       // Un ajuste con fecha del día 1 es el conteo de inicio de mes: cuenta como inicial.
       q.query(
@@ -89,11 +89,21 @@ export class ControlMensualService {
          WHERE f.estado = 'vigente' AND f.fecha BETWEEN $1 AND $2 GROUP BY l.producto_id`,
         [desde, hasta],
       ) as Promise<Record<string, unknown>[]>,
-      // Ventas y facturado de cada mes anterior, para arrastrar el restante.
+      q.query(
+        `SELECT l.producto_id, SUM(l.cantidad) AS cantidad
+         FROM salidas_lineas l JOIN salidas s ON s.id = l.salida_id
+         WHERE s.estado = 'vigente' AND NOT s.con_factura AND s.fecha BETWEEN $1 AND $2 GROUP BY l.producto_id`,
+        [desde, hasta],
+      ) as Promise<Record<string, unknown>[]>,
+      // Ventas (sin las que no llevan factura) y facturado de cada mes anterior, para arrastrar el restante.
       q.query(
         `SELECT producto_id, mes, SUM(ventas) AS ventas, SUM(facturado) AS facturado FROM (
            SELECT producto_id, to_char(fecha, 'YYYY-MM') AS mes, -cantidad AS ventas, 0 AS facturado
              FROM movimientos_inventario WHERE tipo = 'salida' AND fecha < $1
+           UNION ALL
+           SELECT l.producto_id, to_char(s.fecha, 'YYYY-MM'), -l.cantidad, 0
+             FROM salidas_lineas l JOIN salidas s ON s.id = l.salida_id
+             WHERE s.estado = 'vigente' AND NOT s.con_factura AND s.fecha < $1
            UNION ALL
            SELECT l.producto_id, to_char(f.fecha, 'YYYY-MM'), 0, l.cantidad
              FROM facturas_lineas l JOIN facturas f ON f.id = l.factura_id
@@ -120,6 +130,7 @@ export class ControlMensualService {
 
     const movPorProducto = new Map(movimientos.map((r) => [String(r.producto_id), r]));
     const factPorProducto = new Map(facturadoMes.map((r) => [String(r.producto_id), n(r.facturado)]));
+    const sinFacturaPorProducto = new Map(sinFacturaMes.map((r) => [String(r.producto_id), n(r.cantidad)]));
     const inicialPorProducto = new Map(iniciales.map((p) => [p.productoId, p]));
     const historiaPorProducto = new Map<string, { mes: string; ventas: number; facturado: number }[]>();
     for (const r of historia) {
@@ -137,6 +148,7 @@ export class ControlMensualService {
         { inicial: n(m?.inicial), compras: n(m?.compras), ventas: n(m?.ventas), ajustes: n(m?.ajustes) },
         factPorProducto.get(p.id) ?? 0,
         restanteAnterior(mes, historiaPorProducto.get(p.id) ?? [], inicial),
+        sinFacturaPorProducto.get(p.id) ?? 0,
       );
       // Las desactivadas solo salen si tienen algo que mostrar.
       const vacia = Object.values(fila).every((v) => v === 0);

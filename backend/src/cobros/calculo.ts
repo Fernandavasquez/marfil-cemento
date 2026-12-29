@@ -1,20 +1,23 @@
 /**
- * Cálculos de cobros sin base de datos: saldo de una factura, antigüedad de la
+ * Cálculos de cobros sin base de datos: saldo de una factura o salida, antigüedad de la
  * deuda y armado de las cuentas por cobrar por cliente. Todo en centavos enteros.
  */
 const centavos = (v: number) => Math.round(v * 100);
 const aQ = (c: number) => c / 100;
 
+/** Lo que se cobra: una factura, o una salida que el cliente pidió sin factura. */
+export type TipoDocumento = 'factura' | 'salida';
+
 /** Lo que falta pagar de una factura. */
 export const saldoFactura = (total: number, pagado: number) => aQ(centavos(total) - centavos(pagado));
 
 /** Mensaje de error si el monto no se puede cobrar; null si está bien. */
-export function errorMonto(monto: number, total: number, pagado: number): string | null {
+export function errorMonto(monto: number, total: number, pagado: number, documento: TipoDocumento = 'factura'): string | null {
   if (centavos(monto) <= 0) return 'El monto debe ser mayor que cero';
   const saldo = centavos(total) - centavos(pagado);
-  if (saldo <= 0) return 'La factura ya está pagada';
+  if (saldo <= 0) return `La ${documento} ya está pagada`;
   if (centavos(monto) > saldo) {
-    return `El monto es mayor que el saldo de la factura (Q${aQ(saldo).toLocaleString('es-GT', { minimumFractionDigits: 2 })})`;
+    return `El monto es mayor que el saldo de la ${documento} (Q${aQ(saldo).toLocaleString('es-GT', { minimumFractionDigits: 2 })})`;
   }
   return null;
 }
@@ -38,7 +41,9 @@ export interface FilaCuenta {
   cliente_id: string;
   cliente_nombre: string;
   cliente_nit: string | null;
-  factura_id: string;
+  tipo: TipoDocumento;
+  /** Id de la factura o de la salida. */
+  documento_id: string;
   serie: string;
   numero: string;
   fecha: string;
@@ -46,8 +51,10 @@ export interface FilaCuenta {
   pagado: number | string;
 }
 
+/** Factura o salida sin factura con saldo. En una salida, serie y número forman "S-000001". */
 export interface FacturaPorCobrar {
   id: string;
+  tipo: TipoDocumento;
   serie: string;
   numero: string;
   fecha: string;
@@ -62,6 +69,7 @@ export interface CuentaCliente {
   cliente: { id: string; nombre: string; nit: string | null };
   saldo: number;
   tramos: Record<Tramo, number>;
+  /** Facturas y salidas sin factura con saldo. */
   facturas: FacturaPorCobrar[];
 }
 
@@ -74,7 +82,7 @@ export interface CuentasPorCobrar {
 
 const tramosVacios = (): Record<Tramo, number> => ({ '0-30': 0, '31-60': 0, '61-90': 0, 'mas-90': 0 });
 
-/** Agrupa por cliente las facturas con saldo; la más antigua primero, el que más debe primero. */
+/** Agrupa por cliente las facturas y salidas con saldo; la más antigua primero, el que más debe primero. */
 export function armarCuentas(filas: FilaCuenta[], corte: string): CuentasPorCobrar {
   const porCliente = new Map<string, { cliente: CuentaCliente['cliente']; facturas: FacturaPorCobrar[] }>();
   for (const f of filas) {
@@ -88,7 +96,7 @@ export function armarCuentas(filas: FilaCuenta[], corte: string): CuentasPorCobr
       c = { cliente: { id: f.cliente_id, nombre: f.cliente_nombre, nit: f.cliente_nit }, facturas: [] };
       porCliente.set(f.cliente_id, c);
     }
-    c.facturas.push({ id: f.factura_id, serie: f.serie, numero: f.numero, fecha: f.fecha, total, pagado, saldo, dias, tramo: tramoDe(dias) });
+    c.facturas.push({ id: f.documento_id, tipo: f.tipo, serie: f.serie, numero: f.numero, fecha: f.fecha, total, pagado, saldo, dias, tramo: tramoDe(dias) });
   }
 
   const general = tramosVacios();
@@ -113,8 +121,8 @@ export function armarCuentas(filas: FilaCuenta[], corte: string): CuentasPorCobr
 
 export interface MovimientoCuenta {
   fecha: string;
-  tipo: 'factura' | 'cobro';
-  /** Factura "A-12" o, en un cobro, la factura que paga. */
+  tipo: TipoDocumento | 'cobro';
+  /** Factura "A-12" o salida "S-000001"; en un cobro, la que paga. */
   documento: string;
   detalle: string;
   cargo: number;
@@ -132,15 +140,15 @@ export interface EstadoCuentaMovimientos {
 }
 
 /**
- * Libro del cliente: parte del saldo anterior y suma facturas (cargos) y resta
- * cobros (abonos) en orden de fecha; el mismo día, primero la factura.
+ * Libro del cliente: parte del saldo anterior y suma facturas y salidas sin factura
+ * (cargos) y resta cobros (abonos) en orden de fecha; el mismo día, primero los cargos.
  */
 export function armarEstadoCuenta(
   saldoAnterior: number,
   movimientos: Omit<MovimientoCuenta, 'saldo'>[],
 ): EstadoCuentaMovimientos {
   const orden = [...movimientos].sort(
-    (a, b) => a.fecha.localeCompare(b.fecha) || (a.tipo === b.tipo ? a.documento.localeCompare(b.documento) : a.tipo === 'factura' ? -1 : 1),
+    (a, b) => a.fecha.localeCompare(b.fecha) || Number(a.tipo === 'cobro') - Number(b.tipo === 'cobro') || a.documento.localeCompare(b.documento),
   );
   let saldo = centavos(saldoAnterior);
   let cargos = 0;

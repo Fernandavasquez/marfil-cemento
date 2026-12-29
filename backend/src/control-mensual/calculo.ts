@@ -14,6 +14,8 @@ export interface FilaControl extends MovimientosProducto {
   total: number;
   final: number;
   facturado: number;
+  /** Lo que salió a clientes que no quieren factura: no queda pendiente de facturar. */
+  sinFactura: number;
   porSacar: number;
   restanteAnterior: number;
   pendiente: number;
@@ -28,7 +30,7 @@ export function finDeMes(mes: string): string {
 
 /**
  * Restante del mes anterior: lo pendiente inicial (si se fijó para este mes o uno
- * anterior) más lo vendido menos lo facturado en cada mes desde entonces hasta el
+ * anterior) más lo vendido (sin lo que no lleva factura) menos lo facturado en cada mes desde entonces hasta el
  * mes anterior al consultado. Sin pendiente inicial, cuenta toda la historia.
  */
 export function restanteAnterior(
@@ -44,18 +46,20 @@ export function restanteAnterior(
 }
 
 /** Las filas de la tabla, con las mismas fórmulas de la hoja de control. */
-export function calcularFila(m: MovimientosProducto, facturado: number, restante: number): FilaControl {
+export function calcularFila(m: MovimientosProducto, facturado: number, restante: number, sinFactura = 0): FilaControl {
   const total = m.inicial + m.compras;
+  const porSacar = facturado - (m.ventas - sinFactura);
   return {
     ...m,
     total,
     final: total - m.ventas + m.ajustes,
     facturado,
+    sinFactura,
     // Lo facturado que los clientes aún no sacan de bodega.
-    porSacar: facturado - m.ventas,
+    porSacar,
     restanteAnterior: restante,
     // Restante anterior − por sacar (6,550 − 5,979 = 571).
-    pendiente: restante - (facturado - m.ventas),
+    pendiente: restante - porSacar,
   };
 }
 

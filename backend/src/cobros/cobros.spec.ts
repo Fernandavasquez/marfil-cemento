@@ -3,6 +3,8 @@ import { validate } from 'class-validator';
 import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
 import { armarCuentas, armarEstadoCuenta, diasEntre, errorMonto, saldoFactura, tramoDe, type FilaCuenta } from './calculo.js';
 import { CobroPolicy } from './cobro.policy.js';
+import { CobrosService } from './cobros.service.js';
+import { FormaCobro } from './entities/cobro.entity.js';
 import { CreateCobroDto } from './dto/create-cobro.dto.js';
 
 describe('saldo y monto de un cobro', () => {
@@ -20,6 +22,7 @@ describe('saldo y monto de un cobro', () => {
     expect(errorMonto(749.76, 1000, 250.25)).toMatch(/mayor que el saldo.*749\.75/);
     expect(errorMonto(1, 1000, 1000)).toBe('La factura ya está pagada');
     expect(errorMonto(0, 1000, 0)).toMatch(/mayor que cero/);
+    expect(errorMonto(1, 1000, 1000, 'salida')).toBe('La salida ya está pagada');
   });
 });
 
@@ -36,7 +39,8 @@ describe('armarCuentas', () => {
     cliente_id: cliente,
     cliente_nombre: `Cliente ${cliente}`,
     cliente_nit: null,
-    factura_id: `${cliente}-${numero}`,
+    tipo: 'factura',
+    documento_id: `${cliente}-${numero}`,
     serie: '',
     numero,
     fecha,
@@ -66,6 +70,48 @@ describe('armarCuentas', () => {
 
   it('sin deudas devuelve todo en cero', () => {
     expect(armarCuentas([], '2026-12-16')).toEqual({ corte: '2026-12-16', saldo: 0, tramos: { '0-30': 0, '31-60': 0, '61-90': 0, 'mas-90': 0 }, clientes: [] });
+  });
+});
+
+describe('CobrosService.create a una salida sin factura', () => {
+  const crear = (salida: object | null, total = '1000', pagado = '0') => {
+    const manager = {
+      findOne: vi.fn(async () => salida),
+      query: vi.fn(async (sql: string) => (sql.includes('salidas_lineas') ? [{ total }] : sql.includes('FROM cobros') ? [{ pagado }] : [])),
+      create: vi.fn((_: unknown, d: object) => d),
+      save: vi.fn(async (d: object) => ({ ...d, id: 'co1' })),
+    };
+    const repo = { manager: { transaction: (fn: (m: unknown) => unknown) => fn(manager) } };
+    const service = new CobrosService(repo as never, {} as never, {} as never);
+    vi.spyOn(service, 'findOne').mockResolvedValue({} as never);
+    return { manager, service };
+  };
+  const salida = { id: 's1', numero: 8, fecha: '2026-12-10', estado: 'vigente', conFactura: false };
+  const dto = { salidaId: 's1', fecha: '2026-12-15', monto: 400, forma: FormaCobro.EFECTIVO };
+  const u = { id: 'u1' } as Usuario;
+
+  it('bloquea la salida y liga el cobro a ella', async () => {
+    const { manager, service } = crear(salida);
+    await service.create(dto, u);
+    expect(manager.findOne).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ lock: { mode: 'pessimistic_write' } }));
+    expect(manager.save.mock.calls[0][0]).toMatchObject({ salida: { id: 's1' }, monto: 400 });
+    expect(manager.save.mock.calls[0][0]).not.toHaveProperty('factura');
+  });
+
+  it('rechaza la que lleva factura, la anulada, pasar del saldo, fecha anterior y mandar las dos o ninguna', async () => {
+    const casos = [
+      [crear({ ...salida, conFactura: true }), dto, /S-000008 es con factura/],
+      [crear({ ...salida, estado: 'anulada' }), dto, /S-000008 está anulada/],
+      [crear(null), dto, /no existe/],
+      [crear(salida, '1000', '700'), dto, /mayor que el saldo de la salida .*300\.00.*S-000008/],
+      [crear(salida), { ...dto, fecha: '2026-12-09' }, /anterior a la de la salida/],
+      [crear(salida), { ...dto, facturaId: 'f1' }, /solo una/],
+      [crear(salida), { ...dto, salidaId: undefined }, /solo una/],
+    ] as const;
+    for (const [{ manager, service }, d, mensaje] of casos) {
+      await expect(service.create(d, u)).rejects.toThrow(mensaje);
+      expect(manager.save).not.toHaveBeenCalled();
+    }
   });
 });
 
@@ -111,6 +157,11 @@ describe('armarEstadoCuenta', () => {
       ['2026-12-05', 'factura', 500.1],
       ['2026-12-05', 'cobro', 199.85],
     ]);
+    const s = armarEstadoCuenta(0, [
+      { fecha: '2026-12-05', tipo: 'cobro', documento: 'S-000001', detalle: 'Pago', cargo: 0, abono: 50 },
+      { fecha: '2026-12-05', tipo: 'salida', documento: 'S-000001', detalle: 'Venta sin factura', cargo: 50, abono: 0 },
+    ]);
+    expect(s.movimientos.map((m) => [m.tipo, m.saldo])).toEqual([['salida', 50], ['cobro', 0]]);
     expect([r.cargos, r.abonos, r.saldoFinal]).toEqual([500.1, 1300.25, 199.85]);
   });
 });

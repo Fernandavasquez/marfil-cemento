@@ -9,12 +9,15 @@ import {
   textoUnidad,
   type Cliente,
   type EstadoSalida,
+  type FiltroFacturada,
   type Producto,
   type Salida,
 } from "@/lib/api";
-import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoSalida, hoyLocal } from "@/lib/formato";
+import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoQuetzales, formatoSalida, hoyLocal } from "@/lib/formato";
 import { reporteSalidas } from "@/lib/reportes";
+import { descargarComprobantePdf, llevaComprobante } from "@/lib/salida";
 import { AnularSalidaDialogo } from "./anular-salida-dialogo";
+import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
 import { ExportarBoton } from "./exportar-boton";
 import { SalidaVista } from "./salida-vista";
@@ -27,10 +30,15 @@ interface LineaForm {
   clave: number;
   productoId: string;
   cantidad: string;
+  precio: string;
 }
 
 let siguienteClave = 1;
-const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, productoId: "", cantidad: "" });
+const lineaVacia = (): LineaForm => ({ clave: siguienteClave++, productoId: "", cantidad: "", precio: "" });
+
+/** cantidad × precio en centavos exactos, igual que el backend. */
+const calcularSubtotal = (cantidad: number, precio: number) => Math.round((cantidad * Math.round(precio * 10_000)) / 100) / 100 || 0;
+const sumar = (montos: number[]) => montos.reduce((c, m) => c + Math.round(m * 100), 0) / 100;
 
 const unidad = (p: Producto, n: number) => textoUnidad(p.unidad, n);
 
@@ -51,6 +59,7 @@ function SalidasPanelContenido() {
   const usuario = useUsuario();
   const puedeRegistrar = usuario?.rol === "admin" || usuario?.rol === "bodeguero";
   const puedeAnular = usuario?.rol === "admin";
+  const puedeCambiarFactura = usuario?.rol === "admin" || usuario?.rol === "vendedor" || usuario?.rol === "caja";
   const [anulando, setAnulando] = useState<Salida | null>(null);
   // La ficha se busca en la lista actual, para mostrar siempre lo último.
   const [viendoId, setViendoId] = useState<string | null>(null);
@@ -61,19 +70,22 @@ function SalidasPanelContenido() {
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [exito, setExito] = useState<string | null>(null);
+  // La última salida sin factura registrada, para darle su comprobante al cliente.
+  const [comprobante, setComprobante] = useState<Salida | null>(null);
   const [guardando, setGuardando] = useState(false);
 
   // Formulario
   const [fecha, setFecha] = useState(hoyLocal);
   const [clienteId, setClienteId] = useState("");
   const [lineas, setLineas] = useState<LineaForm[]>(() => [lineaVacia()]);
+  const [conFactura, setConFactura] = useState(true);
   const [observaciones, setObservaciones] = useState("");
 
   // Filtros de la lista
   const [desde, setDesde] = useState(inicioDeMes);
   const [hasta, setHasta] = useState("");
   const [filtroCliente, setFiltroCliente] = useState("");
-  const [facturada, setFacturada] = useState<"" | "si" | "no">("");
+  const [facturada, setFacturada] = useState<"" | FiltroFacturada>("");
   const [estado, setEstado] = useState<EstadoSalida | "">("");
 
   const cargarSalidas = useCallback(async () => {
@@ -142,6 +154,15 @@ function SalidasPanelContenido() {
     return p && Number(l.cantidad) > p.stock;
   });
 
+  const subtotales = lineas.map((l) => calcularSubtotal(Number(l.cantidad), Number(l.precio)));
+  const totalListado = sumar(salidas.filter((s) => s.estado === "vigente").map((s) => s.total));
+
+  /** Al elegir la materia prima propone su precio de venta. */
+  function elegirProducto(clave: number, productoId: string) {
+    const p = porId.get(productoId);
+    cambiarLinea(clave, { productoId, precio: p && p.precioVenta > 0 ? p.precioVenta.toFixed(2) : "" });
+  }
+
   function cambiarLinea(clave: number, cambios: Partial<LineaForm>) {
     setLineas((actuales) => actuales.map((l) => (l.clave === clave ? { ...l, ...cambios } : l)));
   }
@@ -151,13 +172,17 @@ function SalidasPanelContenido() {
     const cliente = clientes.find((c) => c.id === clienteId);
     setGuardando(true);
     setExito(null);
+    setComprobante(null);
     try {
       const salida = await salidasApi.crear({
         fecha,
         clienteId,
-        lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad) })),
+        lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio) })),
+        conFactura,
         observaciones: observaciones.trim() || undefined,
       });
+      setConFactura(true);
+      setComprobante(llevaComprobante(salida) ? salida : null);
       setClienteId("");
       setLineas([lineaVacia()]);
       setObservaciones("");
@@ -174,10 +199,28 @@ function SalidasPanelContenido() {
     }
   }
 
+  async function cambiarFactura(s: Salida) {
+    setExito(null);
+    setComprobante(null);
+    try {
+      const nueva = await salidasApi.cambiarFactura(s.id, !s.conFactura);
+      setError(null);
+      setExito(
+        nueva.conFactura
+          ? `Salida ${formatoSalida(nueva.numero)}: ahora es con factura y queda por facturar.`
+          : `Salida ${formatoSalida(nueva.numero)}: ahora es sin factura. Registra sus pagos en Cobros a clientes.`,
+      );
+      setComprobante(llevaComprobante(nueva) ? nueva : null);
+      await cargarSalidas();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo cambiar la salida");
+    }
+  }
+
   const filtrosTexto = [
     desde || hasta ? `Fechas: ${desde ? formatoDia(desde) : "inicio"} a ${hasta ? formatoDia(hasta) : "hoy"}` : "",
     filtroCliente ? `Cliente: ${clientes.find((c) => c.id === filtroCliente)?.nombre ?? ""}` : "",
-    facturada ? `Factura: ${facturada === "no" ? "Sin factura" : "Facturadas"}` : "",
+    facturada ? `Factura: ${{ no: "Por facturar", si: "Facturadas", "no-quiere": "No quiere factura" }[facturada]}` : "",
     estado ? `Estado: ${estado === "vigente" ? "Vigentes" : "Anuladas"}` : "",
   ].filter(Boolean);
 
@@ -207,7 +250,7 @@ function SalidasPanelContenido() {
               Fecha
               <input type="date" required value={fecha} max={hoyLocal()} onChange={(e) => setFecha(e.target.value)} className={input} />
             </label>
-            <label className={`${etiqueta} sm:col-span-1 lg:col-span-3`}>
+            <label className={`${etiqueta} sm:col-span-1 lg:col-span-2`}>
               Cliente
               <ComboBuscar
                 required
@@ -230,6 +273,25 @@ function SalidasPanelContenido() {
               )}
             </label>
 
+            <fieldset className="flex flex-col gap-1 sm:col-span-2 lg:col-span-1">
+              <legend className="mb-1 text-xs font-medium text-stone-600">¿El cliente quiere factura?</legend>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { valor: true, texto: "Sí" },
+                  { valor: false, texto: "No" },
+                ].map((o) => (
+                  <label
+                    key={o.texto}
+                    className={`flex cursor-pointer items-center justify-center gap-2 rounded-md border px-3 py-2 text-sm has-focus-visible:ring-2 has-focus-visible:ring-stone-400 ${conFactura === o.valor ? "border-stone-800 bg-stone-800 font-medium text-white" : "border-stone-300 bg-white text-stone-700 hover:bg-stone-50"}`}
+                  >
+                    <input type="radio" name="conFactura" checked={conFactura === o.valor} onChange={() => setConFactura(o.valor)} className="sr-only" />
+                    {o.texto}
+                  </label>
+                ))}
+              </div>
+              {!conFactura && <p className="text-xs text-stone-500">Se le da comprobante de venta y se cobra en Cobros a clientes.</p>}
+            </fieldset>
+
             <fieldset className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
               <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Materia prima que sale</legend>
               {lineas.map((l, i) => {
@@ -238,14 +300,14 @@ function SalidasPanelContenido() {
                 const pide = Number(l.cantidad);
                 const falta = p && pide > p.stock;
                 return (
-                  <div key={l.clave} className="grid grid-cols-2 items-start gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 lg:grid-cols-[2rem_1fr_10rem_auto]">
+                  <div key={l.clave} className="grid grid-cols-2 items-start gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 lg:grid-cols-[2rem_1fr_9rem_8rem_9rem_auto]">
                     <span className="hidden pt-7 text-sm font-medium text-stone-400 lg:block">{i + 1}.</span>
                     <label className={`${etiqueta} col-span-2 lg:col-span-1`}>
                       Materia prima
                       <ComboBuscar
                         required
                         valor={l.productoId}
-                        onCambiar={(v) => cambiarLinea(l.clave, { productoId: v })}
+                        onCambiar={(v) => elegirProducto(l.clave, v)}
                         placeholder="Escribe el nombre o código"
                         opciones={productos.map((prod) => ({
                           valor: prod.id,
@@ -281,6 +343,16 @@ function SalidasPanelContenido() {
                         </span>
                       )}
                     </label>
+                    <label className={etiqueta}>
+                      Precio c/u
+                      <CampoDinero required decimales={4} value={l.precio} onChange={(v) => cambiarLinea(l.clave, { precio: v })} placeholder="0.00" className={input} />
+                    </label>
+                    <div className={etiqueta}>
+                      Subtotal
+                      <div className="rounded-md border border-stone-200 bg-stone-50 px-3 py-2 text-right text-sm font-medium tabular-nums text-stone-800">
+                        {formatoQuetzales(subtotales[i])}
+                      </div>
+                    </div>
                     <button
                       type="button"
                       onClick={() => setLineas((a) => a.filter((x) => x.clave !== l.clave))}
@@ -293,7 +365,7 @@ function SalidasPanelContenido() {
                   </div>
                 );
               })}
-              <div>
+              <div className="flex flex-wrap items-center justify-between gap-3">
                 <button
                   type="button"
                   onClick={() => setLineas((a) => [...a, lineaVacia()])}
@@ -302,6 +374,9 @@ function SalidasPanelContenido() {
                 >
                   + Agregar materia prima
                 </button>
+                <p className="text-sm text-stone-600">
+                  Total de la salida <strong className="ml-2 text-xl text-stone-900 tabular-nums">{formatoQuetzales(sumar(subtotales))}</strong>
+                </p>
               </div>
             </fieldset>
 
@@ -340,7 +415,18 @@ function SalidasPanelContenido() {
       )}
 
       {exito && (
-        <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{exito}</p>
+        <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">
+          {exito}
+          {comprobante && (
+            <button
+              type="button"
+              onClick={() => descargarComprobantePdf(comprobante).catch(() => setError("No se pudo generar el comprobante"))}
+              className="ml-3 font-medium underline hover:text-green-950"
+            >
+              Descargar comprobante
+            </button>
+          )}
+        </p>
       )}
       {error && (
         <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
@@ -348,7 +434,13 @@ function SalidasPanelContenido() {
 
       <section className="flex flex-col gap-3">
         <div className="flex flex-wrap items-end gap-3">
-          <h2 className="mr-auto text-lg font-semibold">Salidas registradas</h2>
+          <div className="mr-auto">
+            <h2 className="text-lg font-semibold">Salidas registradas</h2>
+            <p className="text-sm text-stone-600">
+              Total: <strong className="text-stone-900 tabular-nums">{formatoQuetzales(totalListado)}</strong>
+              {salidas.some((s) => s.estado === "anulada") && " (sin las anuladas)"}
+            </p>
+          </div>
           <label className={etiqueta}>
             Desde
             <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} className={input} />
@@ -371,10 +463,11 @@ function SalidasPanelContenido() {
           </label>
           <label className={etiqueta}>
             Factura
-            <select value={facturada} onChange={(e) => setFacturada(e.target.value as "" | "si" | "no")} className={input}>
+            <select value={facturada} onChange={(e) => setFacturada(e.target.value as "" | FiltroFacturada)} className={input}>
               <option value="">Todas</option>
-              <option value="no">Sin factura</option>
+              <option value="no">Por facturar</option>
               <option value="si">Facturadas</option>
+              <option value="no-quiere">No quiere factura</option>
             </select>
           </label>
           <label className={etiqueta}>
@@ -395,10 +488,19 @@ function SalidasPanelContenido() {
               salida={viendo}
               onCerrar={() => setViendoId(null)}
               acciones={
-                puedeAnular && viendo.estado === "vigente" ? (
-                  <button type="button" onClick={() => setAnulando(viendo)} className="text-xs text-red-600 hover:underline">
-                    Anular
-                  </button>
+                viendo.estado === "vigente" && (puedeAnular || (puedeCambiarFactura && !viendo.factura)) ? (
+                  <>
+                    {puedeCambiarFactura && !viendo.factura && (
+                      <button type="button" onClick={() => cambiarFactura(viendo)} className="text-xs text-stone-700 underline hover:text-stone-900">
+                        {viendo.conFactura ? "Cambiar a sin factura" : "Cambiar a con factura"}
+                      </button>
+                    )}
+                    {puedeAnular && (
+                      <button type="button" onClick={() => setAnulando(viendo)} className="text-xs text-red-600 hover:underline">
+                        Anular
+                      </button>
+                    )}
+                  </>
                 ) : undefined
               }
             />
@@ -411,6 +513,7 @@ function SalidasPanelContenido() {
                 <th className="px-4 py-3">Salida</th>
                 <th className="px-4 py-3">Cliente</th>
                 <th className="px-4 py-3 max-sm:hidden">Materia prima</th>
+                <th className="px-4 py-3 text-right">Total</th>
                 <th className="px-4 py-3 max-md:hidden">Registró</th>
                 <th className="px-4 py-3 max-sm:hidden" />
               </tr>
@@ -418,11 +521,11 @@ function SalidasPanelContenido() {
             <tbody>
               {cargando ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-stone-500">Cargando…</td>
+                  <td colSpan={6} className="px-4 py-6 text-center text-stone-500">Cargando…</td>
                 </tr>
               ) : salidas.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="px-4 py-6 text-center text-stone-500">No hay salidas en estas fechas.</td>
+                  <td colSpan={6} className="px-4 py-6 text-center text-stone-500">No hay salidas en estas fechas.</td>
                 </tr>
               ) : (
                 salidas.map((s) => {
@@ -446,8 +549,10 @@ function SalidasPanelContenido() {
                           <span className="mt-1 inline-block rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800" title="Factura que cobra esta salida">
                             Factura {formatoFactura(s.factura)}
                           </span>
+                        ) : !s.conFactura ? (
+                          <span className="mt-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">No quiere factura</span>
                         ) : (
-                          <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">Sin factura</span>
+                          <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800">Por facturar</span>
                         )}
                       </td>
                       <td className="px-4 py-3">
@@ -465,6 +570,7 @@ function SalidasPanelContenido() {
                         </div>
                         <div className="text-xs text-stone-500">{formatoCantidad(s.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades</div>
                       </td>
+                      <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${anulada ? "line-through" : ""}`}>{formatoQuetzales(s.total)}</td>
                       <td className="px-4 py-3 text-xs text-stone-600 max-md:hidden">{s.registradoPor.nombre}</td>
                       {/* Los botones de la fila no abren la ficha. */}
                       <td className="px-4 py-3 text-right whitespace-nowrap max-sm:hidden" onClick={(e) => e.stopPropagation()}>

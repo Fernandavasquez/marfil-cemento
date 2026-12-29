@@ -24,6 +24,7 @@ import {
 import { reporteFacturas } from "@/lib/reportes";
 import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
+import { textoDocumentoCobro } from "@/lib/cobros";
 import { RegistrarCobroDialogo } from "./cobro-dialogo";
 import { ExportarBoton } from "./exportar-boton";
 import { FacturaVista } from "./factura-vista";
@@ -38,6 +39,8 @@ function calcularSubtotal(cantidad: number, precio: number) {
   if (!Number.isFinite(cantidad) || !Number.isFinite(precio)) return 0;
   return Math.round((cantidad * Math.round(precio * 10_000)) / 100) / 100;
 }
+/** Con 2 decimales, o hasta 4 si los tiene: 83.50, 1.0050. */
+const textoPrecio = (n?: number) => (n ? (Number(n.toFixed(2)) === n ? n.toFixed(2) : n.toFixed(4)) : "");
 const sumar = (montos: number[]) => montos.reduce((c, m) => c + Math.round(m * 100), 0) / 100;
 
 interface LineaForm {
@@ -178,14 +181,18 @@ function Contenido() {
       return;
     }
     const cantidades = new Map<string, number>();
-    for (const salida of elegidas) {
-      for (const l of salida.lineas) cantidades.set(l.producto.id, (cantidades.get(l.producto.id) ?? 0) + l.cantidad);
+    // Precio con el que se entregó; si varía entre salidas, queda el de la más reciente.
+    const precios = new Map<string, number>();
+    for (const salida of [...elegidas].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero)) {
+      for (const l of salida.lineas) {
+        cantidades.set(l.producto.id, (cantidades.get(l.producto.id) ?? 0) + l.cantidad);
+        if (l.precioUnitario > 0) precios.set(l.producto.id, l.precioUnitario);
+      }
     }
     setLineas((actuales) =>
       [...cantidades].map(([productoId, cantidad]) => {
         const previa = actuales.find((a) => a.productoId === productoId);
-        const producto = productos.find((p) => p.id === productoId);
-        const precio = previa?.precio || (producto && producto.precioVenta > 0 ? producto.precioVenta.toFixed(2) : "");
+        const precio = previa?.precio || textoPrecio(precios.get(productoId));
         return { clave: siguienteClave++, productoId, cantidad: String(cantidad), precio };
       }),
     );
@@ -283,12 +290,12 @@ function Contenido() {
       )}
       {cobrando && (
         <RegistrarCobroDialogo
-          factura={{ ...cobrando, clienteNombre: cobrando.cliente.nombre }}
+          factura={{ ...cobrando, tipo: "factura", clienteNombre: cobrando.cliente.nombre }}
           onCerrar={() => setCobrando(null)}
           onGuardado={async (c) => {
             setCobrando(null);
             setError(null);
-            setExito(`Cobro de ${formatoQuetzales(c.monto)} registrado a la factura ${formatoFactura(c.factura)}.`);
+            setExito(`Cobro de ${formatoQuetzales(c.monto)} registrado a la ${textoDocumentoCobro(c)}.`);
             await cargarFacturas();
           }}
         />
@@ -340,9 +347,9 @@ function Contenido() {
               <fieldset className="flex flex-col gap-2 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
                 <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Salidas de bodega que cobra</legend>
                 {pendientesCliente === null ? (
-                  <p className="text-sm text-stone-500">Buscando salidas sin factura…</p>
+                  <p className="text-sm text-stone-500">Buscando salidas por facturar…</p>
                 ) : pendientesCliente.length === 0 ? (
-                  <p className="text-sm text-stone-500">Este cliente no tiene salidas sin factura. Puedes facturar sin ligar salidas.</p>
+                  <p className="text-sm text-stone-500">Este cliente no tiene salidas por facturar. Puedes facturar sin ligar salidas.</p>
                 ) : (
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -377,7 +384,7 @@ function Contenido() {
                                 <span className="text-stone-500"> · {formatoDia(sal.fecha)}</span>
                                 <span className="block truncate text-xs text-stone-600">
                                   {primera ? (resto.length ? `${primera.producto.nombre} y ${resto.length} más` : primera.producto.nombre) : "—"} ·{" "}
-                                  {formatoCantidad(sal.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades
+                                  {formatoCantidad(sal.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades · {formatoQuetzales(sal.total)}
                                 </span>
                               </span>
                             </label>

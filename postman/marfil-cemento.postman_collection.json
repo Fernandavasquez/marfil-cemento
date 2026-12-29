@@ -1549,14 +1549,25 @@
                   "pm.test('Responde 200', () => pm.response.to.have.status(200));",
                   "const n = pm.response.json();",
                   "pm.test('Queda liberado', () => pm.expect(n.estado).to.eql('liberado'));",
-                  "pm.test('Guarda fecha y quién liberó', () => { pm.expect(n.liberadoEn).to.be.a('string'); pm.expect(n.liberadoPor.email).to.eql(pm.collectionVariables.get('adminEmail')); });"
+                  "pm.test('Guarda fecha y quién liberó', () => { pm.expect(n.liberadoEn).to.be.a('string'); pm.expect(n.liberadoPor.email).to.eql(pm.collectionVariables.get('adminEmail')); });",
+                  "pm.test('Guarda piloto, placa y destino', () => { pm.expect(n.piloto).to.eql('Piloto de prueba'); pm.expect(n.placa).to.eql('C-123ABC'); pm.expect(n.destino).to.eql('Bodega central'); });"
                 ]
               }
             }
           ],
           "request": {
             "method": "POST",
-            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/liberar"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/liberar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"piloto\": \"Piloto de prueba\",\n  \"placa\": \"c-123abc\",\n  \"destino\": \"Bodega central\"\n}"
+            }
           }
         },
         {
@@ -1574,7 +1585,17 @@
           ],
           "request": {
             "method": "POST",
-            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/liberar"
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/notas-entrada/{{notaId}}/liberar",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"piloto\": \"Piloto de prueba\",\n  \"placa\": \"c-123abc\",\n  \"destino\": \"Bodega central\"\n}"
+            }
           }
         },
         {
@@ -1660,7 +1681,7 @@
             "url": "{{baseUrl}}/notas-entrada/{{notaId}}/facturar",
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"numeroFactura\": \"FEL-A1B2-{{numeroPedido}}\",\n  \"fechaFactura\": \"2026-12-01\",\n  \"observaciones\": \"Prueba Postman\"\n}"
+              "raw": "{\n  \"numeroFactura\": \"FEL-A1B2-{{numeroPedido}}\",\n  \"numeroSap\": \"5100123456\",\n  \"fechaFactura\": \"2026-12-01\",\n  \"observaciones\": \"Prueba Postman\"\n}"
             }
           }
         },
@@ -1897,7 +1918,7 @@
           }
         },
         {
-          "name": "Salidas sin factura",
+          "name": "Salidas por facturar",
           "event": [
             {
               "listen": "test",
@@ -1914,6 +1935,54 @@
             "method": "GET",
             "header": [],
             "url": "{{baseUrl}}/salidas?facturada=no"
+          }
+        },
+        {
+          "name": "Salidas de clientes que no quieren factura",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 200', () => pm.response.to.have.status(200));",
+                  "pm.test('Ninguna lleva factura', () => pm.response.json().forEach((s) => pm.expect(s.conFactura).to.equal(false)));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/salidas?facturada=no-quiere"
+          }
+        },
+        {
+          "name": "Cambiar factura de salida inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/salidas/00000000-0000-4000-8000-000000000000/factura",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conFactura\": false\n}"
+            }
           }
         },
         {
@@ -2608,6 +2677,62 @@
             "body": {
               "mode": "raw",
               "raw": "{\n  \"facturaId\": \"00000000-0000-4000-8000-000000000000\",\n  \"fecha\": \"2026-12-01\",\n  \"monto\": 10,\n  \"forma\": \"efectivo\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cobro a salida inexistente (404)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 404', () => pm.response.to.have.status(404));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cobros",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"salidaId\": \"00000000-0000-4000-8000-000000000000\",\n  \"fecha\": \"2026-12-01\",\n  \"monto\": 10,\n  \"forma\": \"efectivo\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Cobro sin factura ni salida (400)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Responde 400', () => pm.response.to.have.status(400));"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/cobros",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fecha\": \"2026-12-01\",\n  \"monto\": 10,\n  \"forma\": \"efectivo\"\n}"
             }
           }
         },

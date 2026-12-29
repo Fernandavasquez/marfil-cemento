@@ -2,7 +2,7 @@
 
 import { Fragment, useEffect, useState } from "react";
 import { clientesApi, cobrosApi, type Cliente, type Cobro, type CuentaCliente, type CuentasPorCobrar, type EstadoCobro } from "@/lib/api";
-import { COLOR_TRAMO, TRAMOS, textoForma } from "@/lib/cobros";
+import { clienteCobro, COLOR_TRAMO, documentoCobro, textoDocumentoCobro, TRAMOS, textoForma } from "@/lib/cobros";
 import type { Reporte } from "@/lib/exportar";
 import { formatoDia, formatoFactura, formatoNit, formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { AnularCobroDialogo, RegistrarCobroDialogo, type FacturaACobrar } from "./cobro-dialogo";
@@ -110,7 +110,7 @@ function Contenido() {
           onGuardado={(c) => {
             setCobrando(null);
             setError(null);
-            setExito(`Cobro de ${formatoQuetzales(c.monto)} registrado a la factura ${formatoFactura(c.factura)} de ${c.factura.cliente.nombre}.`);
+            setExito(`Cobro de ${formatoQuetzales(c.monto)} registrado a la ${textoDocumentoCobro(c)} de ${clienteCobro(c)}.`);
             setRecarga((r) => r + 1);
           }}
         />
@@ -123,7 +123,7 @@ function Contenido() {
           onAnulado={(c) => {
             setAnulando(null);
             setError(null);
-            setExito(`Cobro de ${formatoQuetzales(c.monto)} anulado: la factura ${formatoFactura(c.factura)} vuelve a tener ese saldo.`);
+            setExito(`Cobro de ${formatoQuetzales(c.monto)} anulado: la ${textoDocumentoCobro(c)} vuelve a tener ese saldo.`);
             setRecarga((r) => r + 1);
           }}
         />
@@ -131,7 +131,7 @@ function Contenido() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {tarjeta("Por cobrar", cuentas ? formatoQuetzales(cuentas.saldo) : "…", cuentas ? `${cuentas.clientes.length} cliente${cuentas.clientes.length === 1 ? "" : "s"} con saldo al ${formatoDia(cuentas.corte)}` : "")}
-        {tarjeta("Más de 30 días", cuentas ? formatoQuetzales(vencido30) : "…", "facturas con más de un mes sin pagarse", vencido30 > 0 ? "text-amber-700" : "")}
+        {tarjeta("Más de 30 días", cuentas ? formatoQuetzales(vencido30) : "…", "ventas con más de un mes sin pagarse", vencido30 > 0 ? "text-amber-700" : "")}
         {tarjeta("Más de 90 días", cuentas ? formatoQuetzales(cuentas.tramos["mas-90"]) : "…", "las más atrasadas", cuentas && cuentas.tramos["mas-90"] > 0 ? "text-red-700" : "")}
         {tarjeta("Cobrado", cobros ? formatoQuetzales(cobradoPeriodo) : "…", `del ${formatoDia(desde)} al ${formatoDia(hasta)}`, "text-green-700")}
       </div>
@@ -142,7 +142,7 @@ function Contenido() {
       <section className="flex flex-wrap items-end gap-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
         <div className="w-full">
           <h2 className="text-lg font-semibold">Estado de cuenta</h2>
-          <p className="text-xs text-stone-500">Lo facturado, lo pagado y el saldo de un cliente en un periodo, listo para imprimir o enviarle en PDF.</p>
+          <p className="text-xs text-stone-500">Lo vendido, lo pagado y el saldo de un cliente en un periodo, listo para imprimir o enviarle en PDF.</p>
         </div>
         <div className={`${etiqueta} min-w-64 flex-1`}>
           Cliente
@@ -177,7 +177,7 @@ function Contenido() {
         <div className="flex flex-wrap items-end gap-3">
           <div className="mr-auto">
             <h2 className="text-lg font-semibold">Cuentas por cobrar</h2>
-            <p className="text-xs text-stone-500">Facturas vigentes con saldo. La antigüedad se cuenta desde la fecha de la factura. Toca un cliente para ver sus facturas.</p>
+            <p className="text-xs text-stone-500">Facturas y salidas sin factura con saldo. La antigüedad se cuenta desde su fecha. Toca un cliente para ver el detalle.</p>
           </div>
           <label className={etiqueta}>
             Saldos al
@@ -289,7 +289,7 @@ function Contenido() {
               <tr>
                 <th className="px-4 py-3">Fecha</th>
                 <th className="px-4 py-3">Cliente</th>
-                <th className="px-4 py-3">Factura</th>
+                <th className="px-4 py-3">Documento</th>
                 <th className="px-4 py-3">Forma de pago</th>
                 <th className="px-4 py-3 text-right">Monto</th>
                 <th className="px-4 py-3" />
@@ -311,10 +311,13 @@ function Contenido() {
                     <tr key={c.id} className={`border-b border-stone-100 last:border-0 ${anulado ? "text-stone-400" : ""}`}>
                       <td className="px-4 py-3 whitespace-nowrap">{formatoDia(c.fecha)}</td>
                       <td className="px-4 py-3">
-                        <div className="font-medium">{c.factura.cliente.nombre}</div>
+                        <div className="font-medium">{clienteCobro(c)}</div>
                         {c.observaciones && <div className="text-xs text-stone-500">{c.observaciones}</div>}
                       </td>
-                      <td className="px-4 py-3 font-mono whitespace-nowrap">{formatoFactura(c.factura)}</td>
+                      <td className="px-4 py-3 font-mono whitespace-nowrap">
+                        {documentoCobro(c)}
+                        {c.salida && <div className="font-sans text-xs text-stone-500">Sin factura</div>}
+                      </td>
                       <td className="px-4 py-3">
                         <div>{textoForma(c.forma)}{c.banco ? ` · ${c.banco.nombre}` : ""}</div>
                         {c.referencia && <div className="text-xs text-stone-500">N.º {c.referencia}</div>}
@@ -356,7 +359,7 @@ function Contenido() {
   );
 }
 
-/** Un cliente con sus saldos por tramo; al tocarlo muestra sus facturas pendientes. */
+/** Un cliente con sus saldos por tramo; al tocarlo muestra sus facturas y salidas pendientes. */
 function FilaCliente({
   cuenta: c,
   abierto,
@@ -379,7 +382,7 @@ function FilaCliente({
             {c.cliente.nombre}
           </div>
           <div className="pl-5 text-xs text-stone-500">
-            NIT {formatoNit(c.cliente.nit ?? "")} · {c.facturas.length} factura{c.facturas.length === 1 ? "" : "s"}
+            NIT {formatoNit(c.cliente.nit ?? "")} · {c.facturas.length} pendiente{c.facturas.length === 1 ? "" : "s"}
           </div>
         </td>
         {TRAMOS.map((t) => (
@@ -395,7 +398,7 @@ function FilaCliente({
             <table className="w-full text-sm">
               <thead className="text-xs text-stone-500">
                 <tr className="text-left">
-                  <th className="py-1 pr-3 font-medium">Factura</th>
+                  <th className="py-1 pr-3 font-medium">Documento</th>
                   <th className="py-1 pr-3 font-medium">Fecha</th>
                   <th className="py-1 pr-3 font-medium">Antigüedad</th>
                   <th className="py-1 pr-3 text-right font-medium">Total</th>
@@ -407,7 +410,10 @@ function FilaCliente({
               <tbody>
                 {c.facturas.map((f) => (
                   <tr key={f.id} className="border-t border-stone-200">
-                    <td className="py-2 pr-3 font-mono">{formatoFactura(f)}</td>
+                    <td className="py-2 pr-3 font-mono">
+                      {formatoFactura(f)}
+                      {f.tipo === "salida" && <div className="font-sans text-xs text-stone-500">Sin factura</div>}
+                    </td>
                     <td className="py-2 pr-3 whitespace-nowrap">{formatoDia(f.fecha)}</td>
                     <td className="py-2 pr-3">
                       <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${COLOR_TRAMO[f.tramo]}`}>
@@ -454,7 +460,8 @@ function reporteCuentas(cuentas: CuentasPorCobrar): Reporte<FilaCuentaReporte> {
       columnas: [
         { titulo: "Cliente", valor: (r) => r.cuenta.cliente.nombre, ancho: 30 },
         { titulo: "NIT", valor: (r) => formatoNit(r.cuenta.cliente.nit ?? ""), ancho: 14 },
-        { titulo: "Factura", valor: (r) => formatoFactura(r.f), ancho: 14 },
+        { titulo: "Documento", valor: (r) => formatoFactura(r.f), ancho: 14 },
+        { titulo: "Tipo", valor: (r) => (r.f.tipo === "salida" ? "Sin factura" : "Factura"), ancho: 12 },
         { titulo: "Fecha", valor: (r) => formatoDia(r.f.fecha), ancho: 12 },
         { titulo: "Días", valor: (r) => r.f.dias, tipo: "numero", ancho: 8 },
         { titulo: "Antigüedad", valor: (r) => TRAMOS.find((t) => t.valor === r.f.tramo)?.texto, ancho: 15 },
@@ -476,8 +483,9 @@ function reporteCobros(cobros: Cobro[], filtros: string[]): Reporte<Cobro> {
       filas: cobros,
       columnas: [
         { titulo: "Fecha", valor: (c) => formatoDia(c.fecha), ancho: 12 },
-        { titulo: "Cliente", valor: (c) => c.factura.cliente.nombre, ancho: 30 },
-        { titulo: "Factura", valor: (c) => formatoFactura(c.factura), ancho: 14 },
+        { titulo: "Cliente", valor: clienteCobro, ancho: 30 },
+        { titulo: "Documento", valor: documentoCobro, ancho: 14 },
+        { titulo: "Tipo", valor: (c) => (c.salida ? "Sin factura" : "Factura"), ancho: 12 },
         { titulo: "Forma de pago", valor: (c) => textoForma(c.forma), ancho: 14 },
         { titulo: "Banco", valor: (c) => c.banco?.nombre, ancho: 16 },
         { titulo: "Referencia", valor: (c) => c.referencia, ancho: 16 },

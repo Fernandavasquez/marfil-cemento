@@ -44,6 +44,10 @@ export class Salida {
   @Column({ type: 'varchar', length: 300, nullable: true })
   observaciones: string | null;
 
+  /** false: el cliente no quiso factura; la salida cuenta como venta y se cobra directamente. */
+  @Column({ name: 'con_factura', type: 'boolean', default: true })
+  conFactura: boolean;
+
   @Column({ type: 'enum', enum: EstadoSalida, default: EstadoSalida.VIGENTE })
   estado: EstadoSalida;
 
@@ -56,6 +60,12 @@ export class Salida {
   @ManyToOne(() => Usuario, { nullable: true, eager: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'anulada_por_id' })
   anuladaPor: Usuario | null;
+
+  /** Suma de los subtotales (no es columna: la agrega el servicio). */
+  total?: number;
+
+  /** true si se registró sin precio y el total se calcula con el precio de venta actual. */
+  precioEstimado?: boolean;
 
   /** Factura vigente que la cobra (no es columna: la agrega el servicio). */
   factura?: { id: string; serie: string; numero: string } | null;

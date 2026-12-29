@@ -1,7 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Between, LessThanOrEqual, MoreThanOrEqual, Repository, type FindOptionsWhere } from 'typeorm';
+import { Between, LessThanOrEqual, MoreThanOrEqual, Repository, type EntityManager, type FindOptionsWhere } from 'typeorm';
 import { ClientesService } from '../clientes/clientes.service.js';
+import { calcularSubtotal, calcularTotal, quetzales } from '../common/dinero.js';
 import { validarFecha } from '../common/fechas.js';
 import { exigirMesAbierto } from '../common/cierres.js';
 import { facturasDeSalidas, textoSalida } from '../common/salidas-facturadas.js';
@@ -43,6 +44,21 @@ export class SalidasService {
       productos.push(producto);
     }
 
+    const conFactura = dto.conFactura ?? true;
+    const lineas = dto.lineas.map((l, i) => {
+      const precioUnitario = l.precioUnitario ?? productos[i]!.precioVenta;
+      return Object.assign(new SalidaLinea(), {
+        orden: i + 1,
+        producto: productos[i],
+        cantidad: l.cantidad,
+        precioUnitario,
+        subtotal: calcularSubtotal(l.cantidad, precioUnitario),
+      });
+    });
+    if (!conFactura && calcularTotal(lineas.map((l) => l.subtotal)) <= 0) {
+      throw new BadRequestException('Una salida sin factura necesita precio, para saber cuánto cobrar');
+    }
+
     const id = await this.salidasRepo.manager.transaction(async (manager) => {
       await exigirMesAbierto(manager, dto.fecha, 'registrar salidas en él');
       const salida = await manager.save(
@@ -50,10 +66,9 @@ export class SalidasService {
           fecha: dto.fecha,
           cliente,
           observaciones: dto.observaciones?.trim() || null,
+          conFactura,
           registradoPor: { id: usuario.id },
-          lineas: dto.lineas.map((l, i) =>
-            Object.assign(new SalidaLinea(), { orden: i + 1, producto: productos[i], cantidad: l.cantidad }),
-          ),
+          lineas,
         }),
       );
       // Siempre en el mismo orden (por id) para que dos salidas a la vez no se bloqueen entre sí.
@@ -81,29 +96,96 @@ export class SalidasService {
     if (filtro.desde && filtro.hasta) where.fecha = Between(filtro.desde, filtro.hasta);
     else if (filtro.desde) where.fecha = MoreThanOrEqual(filtro.desde);
     else if (filtro.hasta) where.fecha = LessThanOrEqual(filtro.hasta);
-    const salidas = await this.conFactura(
+    const salidas = await this.completar(
       await this.salidasRepo.find({
         where,
         order: { fecha: 'DESC', numero: 'DESC', lineas: { orden: 'ASC' } },
       }),
     );
     if (filtro.facturada === 'si') return salidas.filter((s) => s.factura);
-    if (filtro.facturada === 'no') return salidas.filter((s) => !s.factura && s.estado === EstadoSalida.VIGENTE);
+    if (filtro.facturada === 'no') return salidas.filter((s) => s.conFactura && !s.factura && s.estado === EstadoSalida.VIGENTE);
+    if (filtro.facturada === 'no-quiere') return salidas.filter((s) => !s.conFactura && s.estado === EstadoSalida.VIGENTE);
     return salidas;
   }
 
-  /** Agrega a cada salida la factura vigente que la cobra. */
-  private async conFactura(salidas: Salida[]): Promise<Salida[]> {
+  /**
+   * Agrega a cada salida la factura vigente que la cobra y su total. Las que se registraron
+   * antes de guardar precios se calculan con el precio de venta actual y lo indican.
+   */
+  private async completar(salidas: Salida[]): Promise<Salida[]> {
     const facturas = await facturasDeSalidas(this.salidasRepo.manager, salidas.map((s) => s.id));
-    for (const s of salidas) s.factura = facturas.get(s.id) ?? null;
+    for (const s of salidas) {
+      s.factura = facturas.get(s.id) ?? null;
+      s.precioEstimado = s.lineas.some((l) => l.precioUnitario === null);
+      for (const l of s.lineas) {
+        l.precioUnitario ??= l.producto.precioVenta;
+        l.subtotal ??= calcularSubtotal(l.cantidad, l.precioUnitario);
+      }
+      s.total = calcularTotal(s.lineas.map((l) => l.subtotal ?? 0));
+    }
     return salidas;
   }
 
   async findOne(id: string): Promise<Salida> {
     const salida = await this.salidasRepo.findOne({ where: { id }, order: { lineas: { orden: 'ASC' } } });
     if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
-    const [conFactura] = await this.conFactura([salida]);
-    return conFactura!;
+    const [completa] = await this.completar([salida]);
+    return completa!;
+  }
+
+  /** Bloquea la salida (para no cruzarse con una factura, un cobro u otro cambio) y revisa que se pueda tocar. */
+  private async bloquear(manager: EntityManager, id: string, anulada: string, cerrado: string): Promise<Salida> {
+    const salida = await manager.findOne(Salida, {
+      where: { id },
+      lock: { mode: 'pessimistic_write' },
+      loadEagerRelations: false,
+    });
+    if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
+    if (salida.estado === EstadoSalida.ANULADA) {
+      throw new ConflictException(`La salida ${textoSalida(salida.numero)} ${anulada}`);
+    }
+    await exigirMesAbierto(manager, salida.fecha, cerrado);
+    const factura = (await facturasDeSalidas(manager, [id])).get(id);
+    if (factura) {
+      const numero = factura.serie ? `${factura.serie}-${factura.numero}` : factura.numero;
+      throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya está en la factura ${numero}: anula primero la factura`);
+    }
+    const [cobrado] = (await manager.query(
+      `SELECT SUM(monto) AS pagado FROM cobros WHERE salida_id = $1 AND estado = 'vigente'`,
+      [id],
+    )) as { pagado: string | null }[];
+    const pagado = Number(cobrado?.pagado ?? 0);
+    if (pagado > 0) {
+      throw new ConflictException(
+        `La salida ${textoSalida(salida.numero)} tiene cobros por ${quetzales(pagado)}: anúlalos primero en Cobros a clientes`,
+      );
+    }
+    return salida;
+  }
+
+  /**
+   * Cambia si el cliente quiere factura. Sin factura, la salida ya no queda pendiente de facturar:
+   * cuenta como venta y se cobra directamente, así que sus precios quedan fijos desde ese momento.
+   */
+  async cambiarFactura(id: string, conFactura: boolean): Promise<Salida> {
+    await this.salidasRepo.manager.transaction(async (manager) => {
+      const salida = await this.bloquear(manager, id, 'está anulada', 'cambiar sus salidas');
+      if (salida.conFactura === conFactura) return;
+      if (!conFactura) {
+        const lineas = await manager.find(SalidaLinea, { where: { salida: { id } } });
+        for (const l of lineas) {
+          if (l.precioUnitario !== null && l.subtotal !== null) continue;
+          l.precioUnitario ??= l.producto.precioVenta;
+          l.subtotal = calcularSubtotal(l.cantidad, l.precioUnitario);
+          await manager.update(SalidaLinea, { id: l.id }, { precioUnitario: l.precioUnitario, subtotal: l.subtotal });
+        }
+        if (calcularTotal(lineas.map((l) => l.subtotal ?? 0)) <= 0) {
+          throw new BadRequestException(`La salida ${textoSalida(salida.numero)} no tiene precio: no se sabría cuánto cobrar`);
+        }
+      }
+      await manager.update(Salida, { id }, { conFactura });
+    });
+    return this.findOne(id);
   }
 
   /**
@@ -115,23 +197,8 @@ export class SalidasService {
     const texto = motivo.trim();
     if (!texto) throw new BadRequestException('Escribe el motivo de la anulación');
     await this.salidasRepo.manager.transaction(async (manager) => {
-      // Bloquea la fila: dos anulaciones a la vez no devuelven la existencia dos veces,
-      // ni se cruza con una factura que la esté tomando.
-      const salida = await manager.findOne(Salida, {
-        where: { id },
-        lock: { mode: 'pessimistic_write' },
-        loadEagerRelations: false,
-      });
-      if (!salida) throw new NotFoundException(`Salida ${id} no encontrada`);
-      if (salida.estado === EstadoSalida.ANULADA) {
-        throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya estaba anulada`);
-      }
-      await exigirMesAbierto(manager, salida.fecha, 'anular sus salidas');
-      const factura = (await facturasDeSalidas(manager, [id])).get(id);
-      if (factura) {
-        const numero = factura.serie ? `${factura.serie}-${factura.numero}` : factura.numero;
-        throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya está en la factura ${numero}: anula primero la factura`);
-      }
+      // Con la fila bloqueada, dos anulaciones a la vez no devuelven la existencia dos veces.
+      const salida = await this.bloquear(manager, id, 'ya estaba anulada', 'anular sus salidas');
       await manager.update(
         Salida,
         { id },

@@ -7,6 +7,12 @@ export class FacturarNotaDto {
   @MaxLength(60)
   numeroFactura: string;
 
+  /** Número SAP de Cementos Progreso; opcional. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(40, { message: 'El número SAP es muy largo (máximo 40)' })
+  numeroSap?: string;
+
   /** Fecha de la factura, AAAA-MM-DD. */
   @Matches(/^\d{4}-\d{2}-\d{2}$/, { message: 'La fecha de la factura debe ser AAAA-MM-DD' })
   fechaFactura: string;

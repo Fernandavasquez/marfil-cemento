@@ -103,9 +103,24 @@ export class NotaEntrada {
   @JoinColumn({ name: 'liberado_por_id' })
   liberadoPor: Usuario | null;
 
+  /** Quién recogió el pedido. Vacío mientras no se libera y en los liberados antes de este control. */
+  @Column({ type: 'varchar', length: 120, nullable: true })
+  piloto: string | null;
+
+  @Column({ type: 'varchar', length: 20, nullable: true })
+  placa: string | null;
+
+  /** A dónde llevó el piloto la materia prima. */
+  @Column({ type: 'varchar', length: 150, nullable: true })
+  destino: string | null;
+
   /** Factura de Cementos Progreso. Vacío mientras el pedido no está facturado. */
   @Column({ name: 'factura_numero', type: 'varchar', length: 60, nullable: true })
   facturaNumero: string | null;
+
+  /** Número SAP de la factura. Vacío si no se anotó. */
+  @Column({ name: 'factura_sap', type: 'varchar', length: 40, nullable: true })
+  facturaSap: string | null;
 
   @Column({ name: 'factura_fecha', type: 'date', nullable: true })
   facturaFecha: string | null;

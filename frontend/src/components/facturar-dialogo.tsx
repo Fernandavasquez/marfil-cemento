@@ -14,6 +14,7 @@ interface Props {
 export function FacturarDialogo({ nota, onCerrar, onGuardado }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
   const [numeroFactura, setNumeroFactura] = useState("");
+  const [numeroSap, setNumeroSap] = useState("");
   const [fechaFactura, setFechaFactura] = useState(hoyLocal);
   const [observaciones, setObservaciones] = useState("");
   const [guardando, setGuardando] = useState(false);
@@ -30,6 +31,7 @@ export function FacturarDialogo({ nota, onCerrar, onGuardado }: Props) {
     try {
       const actualizada = await notasEntradaApi.facturar(nota.id, {
         numeroFactura: numeroFactura.trim(),
+        numeroSap: numeroSap.trim() || undefined,
         fechaFactura,
         observaciones: observaciones.trim() || undefined,
       });
@@ -76,8 +78,8 @@ export function FacturarDialogo({ nota, onCerrar, onGuardado }: Props) {
           ))}
         </ul>
 
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-[1fr_11rem]">
-          <label className={etiqueta}>
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <label className={`${etiqueta} sm:col-span-2`}>
             Número de factura
             <input
               value={numeroFactura}
@@ -86,6 +88,17 @@ export function FacturarDialogo({ nota, onCerrar, onGuardado }: Props) {
               maxLength={60}
               autoFocus
               placeholder="Serie y número"
+              className={`${input} font-mono`}
+            />
+          </label>
+          <label className={etiqueta}>
+            SAP (opcional)
+            <input
+              value={numeroSap}
+              onChange={(e) => setNumeroSap(e.target.value)}
+              maxLength={40}
+              autoComplete="off"
+              placeholder="Número SAP"
               className={`${input} font-mono`}
             />
           </label>

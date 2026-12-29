@@ -13,6 +13,8 @@ export interface FichaPdf {
   head: string[];
   body: string[][];
   foot: string[];
+  /** Aviso bajo la tabla, p. ej. que un comprobante no es factura. */
+  nota?: string;
   /** Nombre del archivo sin extensión. */
   archivo: string;
 }
@@ -97,6 +99,18 @@ export async function descargarFichaPdf(f: FichaPdf) {
       if (d.column.index > 0) d.cell.styles.halign = "right";
     },
   });
+
+  if (f.nota) {
+    const alto = doc.internal.pageSize.getHeight();
+    let yNota = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 22;
+    if (yNota > alto - 60) {
+      doc.addPage();
+      yNota = margen + 10;
+    }
+    doc.setFont("helvetica", "bold");
+    doc.setFontSize(9.5);
+    doc.text(doc.splitTextToSize(f.nota, ancho - margen * 2), margen, yNota);
+  }
 
   doc.setFontSize(8);
   doc.setFont("helvetica", "normal");

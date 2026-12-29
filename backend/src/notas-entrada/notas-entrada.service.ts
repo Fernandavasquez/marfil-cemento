@@ -21,6 +21,7 @@ import type { Producto } from '../productos/entities/producto.entity.js';
 import type { CreateNotaEntradaDto, LineaNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import type { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import type { FiltroNotasDto } from './dto/filtro-notas.dto.js';
+import type { LiberarNotaDto } from './dto/liberar-nota.dto.js';
 import type { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaLinea } from './entities/nota-entrada-linea.entity.js';
 import { calcularSubtotal, calcularTotal } from '../common/dinero.js';
@@ -121,10 +122,10 @@ export class NotasEntradaService {
   }
 
   /**
-   * Marca que el piloto ya recogió el pedido y suma su materia prima a la existencia
+   * Marca que el piloto ya recogió el pedido (guarda quién, en qué placa y a dónde va) y suma su materia prima a la existencia
    * (un movimiento de compra por línea), todo en una sola transacción.
    */
-  async liberar(id: string, usuario: Usuario): Promise<NotaEntrada> {
+  async liberar(id: string, dto: LiberarNotaDto, usuario: Usuario): Promise<NotaEntrada> {
     await this.notasRepo.manager.transaction(async (manager) => {
       // Bloquea la fila: si dos personas liberan a la vez, la segunda espera y ve que ya está liberado.
       const nota = await manager.findOne(NotaEntrada, {
@@ -140,6 +141,9 @@ export class NotasEntradaService {
         estado: EstadoNotaEntrada.LIBERADO,
         liberadoEn: new Date(),
         liberadoPor: { id: usuario.id },
+        piloto: dto.piloto,
+        placa: dto.placa,
+        destino: dto.destino,
       });
       const lineas = await manager.find(NotaEntradaLinea, {
         where: { nota: { id } },
@@ -174,6 +178,7 @@ export class NotasEntradaService {
       { id, estado: EstadoNotaEntrada.LIBERADO, facturadoEn: IsNull() },
       {
         facturaNumero: dto.numeroFactura.trim(),
+        facturaSap: dto.numeroSap?.trim() || null,
         facturaFecha: dto.fechaFactura,
         facturaObservaciones: dto.observaciones?.trim() || null,
         facturadoEn: new Date(),
@@ -193,6 +198,7 @@ export class NotasEntradaService {
       { id, facturadoEn: Not(IsNull()) },
       {
         facturaNumero: null,
+        facturaSap: null,
         facturaFecha: null,
         facturaObservaciones: null,
         facturadoEn: null,

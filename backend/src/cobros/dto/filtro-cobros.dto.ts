@@ -11,6 +11,10 @@ export class FiltroCobrosDto {
   facturaId?: string;
 
   @IsOptional()
+  @IsUUID('4')
+  salidaId?: string;
+
+  @IsOptional()
   @IsEnum(EstadoCobro, { message: 'estado debe ser vigente o anulado' })
   estado?: EstadoCobro;
 

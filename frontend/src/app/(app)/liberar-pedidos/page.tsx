@@ -6,7 +6,7 @@ export default function LiberarPedidosPage() {
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Liberar pedidos</h1>
         <p className="text-sm text-stone-600">
-          Busca el pedido por su número y libéralo cuando el piloto ya lo recogió.
+          Busca el pedido por su número y libéralo cuando el piloto ya lo recogió, anotando su nombre, la placa y el destino.
         </p>
       </header>
       <LiberarPedidosPanel />

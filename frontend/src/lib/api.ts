@@ -133,7 +133,12 @@ export interface NotaEntrada {
   registradoPor: UsuarioResumen | null;
   liberadoEn: string | null;
   liberadoPor: UsuarioResumen | null;
+  /** Quién lo recogió; vacío si no se ha liberado o se liberó antes de pedir estos datos. */
+  piloto: string | null;
+  placa: string | null;
+  destino: string | null;
   facturaNumero: string | null;
+  facturaSap: string | null;
   /** AAAA-MM-DD */
   facturaFecha: string | null;
   facturaObservaciones: string | null;
@@ -161,8 +166,15 @@ export interface NuevaNotaEntrada {
   autorizacion: string;
 }
 
+export interface DatosRecogida {
+  piloto: string;
+  placa: string;
+  destino: string;
+}
+
 export interface DatosFactura {
   numeroFactura: string;
+  numeroSap?: string;
   /** AAAA-MM-DD */
   fechaFactura: string;
   observaciones?: string;
@@ -299,8 +311,11 @@ export const notasEntradaApi = {
       method: "POST",
       body: JSON.stringify(data),
     }),
-  liberar: (id: string) =>
-    request<NotaEntrada>(`/notas-entrada/${id}/liberar`, { method: "POST" }),
+  liberar: (id: string, data: DatosRecogida) =>
+    request<NotaEntrada>(`/notas-entrada/${id}/liberar`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
   facturar: (id: string, data: DatosFactura) =>
     request<NotaEntrada>(`/notas-entrada/${id}/facturar`, {
       method: "POST",
@@ -408,6 +423,8 @@ export interface LineaSalida {
   orden: number;
   producto: Producto;
   cantidad: number;
+  precioUnitario: number;
+  subtotal: number;
 }
 
 export type EstadoSalida = "vigente" | "anulada";
@@ -427,16 +444,25 @@ export interface Salida {
   motivoAnulacion: string | null;
   anuladaEn: string | null;
   anuladaPor: Pick<Usuario, "id" | "nombre"> | null;
-  /** Factura vigente que la cobra; null si falta facturarla. */
+  total: number;
+  /** Se registró sin precio: el total usa el precio de venta actual. */
+  precioEstimado: boolean;
+  /** false: el cliente no quiso factura; se cobra la salida directamente. */
+  conFactura: boolean;
+  /** Factura vigente que la cobra; null si no tiene. */
   factura?: { id: string; serie: string; numero: string } | null;
 }
 
 export interface NuevaSalida {
   fecha: string;
   clienteId: string;
-  lineas: { productoId: string; cantidad: number }[];
+  lineas: { productoId: string; cantidad: number; precioUnitario: number }[];
+  conFactura: boolean;
   observaciones?: string;
 }
+
+/** si: facturadas; no: por facturar; no-quiere: el cliente no quiso factura. */
+export type FiltroFacturada = "si" | "no" | "no-quiere";
 
 export interface FiltroFechas {
   desde?: string;
@@ -451,13 +477,15 @@ const consulta = (filtro: object) => {
 };
 
 export const salidasApi = {
-  listar: (filtro: FiltroFechas & { clienteId?: string; facturada?: "si" | "no"; estado?: EstadoSalida } = {}) =>
+  listar: (filtro: FiltroFechas & { clienteId?: string; facturada?: FiltroFacturada; estado?: EstadoSalida } = {}) =>
     request<Salida[]>(`/salidas${consulta(filtro)}`),
   crear: (data: NuevaSalida) =>
     request<Salida>("/salidas", {
       method: "POST",
       body: JSON.stringify(data),
     }),
+  cambiarFactura: (id: string, conFactura: boolean) =>
+    request<Salida>(`/salidas/${id}/factura`, { method: "PATCH", body: JSON.stringify({ conFactura }) }),
   anular: (id: string, motivo: string) =>
     request<Salida>(`/salidas/${id}/anular`, {
       method: "POST",
@@ -553,10 +581,11 @@ export interface NuevaFactura {
 export type FormaCobro = "efectivo" | "deposito" | "transferencia" | "cheque";
 export type EstadoCobro = "vigente" | "anulado";
 
-/** Pago o abono de un cliente a una factura. */
+/** Pago o abono de un cliente a una factura o a una salida sin factura (una de las dos viene en null). */
 export interface Cobro {
   id: string;
-  factura: Pick<Factura, "id" | "serie" | "numero" | "fecha" | "total" | "estado"> & { cliente: Cliente };
+  factura: (Pick<Factura, "id" | "serie" | "numero" | "fecha" | "total" | "estado"> & { cliente: Cliente }) | null;
+  salida: (Pick<Salida, "id" | "numero" | "fecha" | "estado"> & { cliente: Cliente }) | null;
   /** AAAA-MM-DD */
   fecha: string;
   monto: number;
@@ -573,7 +602,9 @@ export interface Cobro {
 }
 
 export interface NuevoCobro {
-  facturaId: string;
+  /** Se envía facturaId o salidaId, no las dos. */
+  facturaId?: string;
+  salidaId?: string;
   fecha: string;
   monto: number;
   forma: FormaCobro;
@@ -585,8 +616,13 @@ export interface NuevoCobro {
 /** Tramos de antigüedad, en días desde la fecha de la factura. */
 export type Tramo = "0-30" | "31-60" | "61-90" | "mas-90";
 
+/** Lo que se cobra: una factura, o una salida que el cliente pidió sin factura. */
+export type TipoDocumento = "factura" | "salida";
+
+/** Factura o salida sin factura con saldo. En una salida, serie y número forman "S-000001". */
 export interface FacturaPorCobrar {
   id: string;
+  tipo: TipoDocumento;
   serie: string;
   numero: string;
   fecha: string;
@@ -613,7 +649,7 @@ export interface CuentasPorCobrar {
 
 export interface MovimientoCuenta {
   fecha: string;
-  tipo: "factura" | "cobro";
+  tipo: TipoDocumento | "cobro";
   documento: string;
   detalle: string;
   cargo: number;
@@ -650,6 +686,8 @@ export const cobrosApi = {
 export interface VentaMes {
   mes: string;
   facturado: number;
+  /** Salidas que el cliente pidió sin factura, en Q. */
+  sinFactura: number;
   cobrado: number;
   facturas: number;
 }
@@ -694,6 +732,7 @@ export interface FilaControl {
   ajustes: number;
   final: number;
   facturado: number;
+  sinFactura: number;
   porSacar: number;
   restanteAnterior: number;
   pendiente: number;

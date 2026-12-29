@@ -1,4 +1,11 @@
-import type { FormaCobro, Tramo } from "./api";
+import type { Cobro, FormaCobro, Tramo } from "./api";
+import { formatoFactura, formatoSalida } from "./formato";
+
+/** Lo que paga el cobro: "A-12", o "S-000001" si fue una salida sin factura. */
+export const documentoCobro = (c: Cobro) => (c.salida ? formatoSalida(c.salida.numero) : c.factura ? formatoFactura(c.factura) : "");
+/** "factura A-12" o "salida S-000001", para armar frases. */
+export const textoDocumentoCobro = (c: Cobro) => `${c.salida ? "salida" : "factura"} ${documentoCobro(c)}`;
+export const clienteCobro = (c: Cobro) => (c.salida ?? c.factura)?.cliente.nombre ?? "";
 
 export const FORMAS_COBRO: { valor: FormaCobro; texto: string }[] = [
   { valor: "efectivo", texto: "Efectivo" },

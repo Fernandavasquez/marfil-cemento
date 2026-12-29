@@ -128,7 +128,7 @@ export function EstadoCuentaVista({
             <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 rounded-md border border-stone-200 p-4 tabular-nums">
               <dt>Saldo anterior</dt>
               <dd className="text-right">{formatoQuetzales(e.saldoAnterior)}</dd>
-              <dt>+ Facturado en el periodo</dt>
+              <dt>+ Vendido en el periodo</dt>
               <dd className="text-right">{formatoQuetzales(e.cargos)}</dd>
               <dt>− Pagado en el periodo</dt>
               <dd className="text-right">{formatoQuetzales(e.abonos)}</dd>
@@ -142,7 +142,7 @@ export function EstadoCuentaVista({
             <thead>
               <tr className="bg-stone-800 text-left text-white">
                 <th className={th}>Fecha</th>
-                <th className={th}>Factura</th>
+                <th className={th}>Documento</th>
                 <th className={th}>Detalle</th>
                 <th className={`${th} text-right`}>Cargo</th>
                 <th className={`${th} text-right`}>Abono</th>
@@ -160,7 +160,7 @@ export function EstadoCuentaVista({
               </tr>
               {e.movimientos.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-3 py-4 text-center text-stone-500">Sin facturas ni pagos en el periodo.</td>
+                  <td colSpan={6} className="px-3 py-4 text-center text-stone-500">Sin ventas ni pagos en el periodo.</td>
                 </tr>
               )}
               {e.movimientos.map((m, i) => (
@@ -186,11 +186,11 @@ export function EstadoCuentaVista({
 
           {e.pendientes && e.pendientes.facturas.length > 0 && (
             <>
-              <h3 className="mt-6 mb-2 font-semibold">Facturas pendientes de pago al {formatoDia(e.hasta)}</h3>
+              <h3 className="mt-6 mb-2 font-semibold">Pendiente de pago al {formatoDia(e.hasta)}</h3>
               <table className="w-full border-collapse tabular-nums">
                 <thead>
                   <tr className="border-b-2 border-stone-300 text-left text-stone-600">
-                    <th className={th}>Factura</th>
+                    <th className={th}>Documento</th>
                     <th className={th}>Fecha</th>
                     <th className={th}>Antigüedad</th>
                     <th className={`${th} text-right`}>Total</th>

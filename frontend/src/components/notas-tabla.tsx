@@ -28,6 +28,7 @@ export function EstadoNota({ nota, compacto = false }: { nota: NotaEntrada; comp
       <div>
         <span className="rounded-full bg-sky-100 px-2 py-0.5 text-xs font-medium text-sky-800">Facturado</span>
         <div className="mt-1 font-mono text-xs text-stone-700">{nota.facturaNumero}</div>
+        {nota.facturaSap && <div className="font-mono text-xs text-stone-700">SAP {nota.facturaSap}</div>}
         {nota.facturaFecha && <div className="text-xs text-stone-500">{formatoDia(nota.facturaFecha)}</div>}
         {nota.facturaObservaciones && (
           <div className="max-w-48 text-xs text-stone-500 italic">{nota.facturaObservaciones}</div>

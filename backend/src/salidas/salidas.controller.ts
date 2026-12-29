@@ -4,6 +4,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  Patch,
   Post,
   Query,
 } from '@nestjs/common';
@@ -11,6 +12,7 @@ import { CurrentUser } from '@nestjs/authentication';
 import { Can } from '@nestjs/authorization';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import { AnularSalidaDto } from './dto/anular-salida.dto.js';
+import { CambiarFacturaDto } from './dto/cambiar-factura.dto.js';
 import { CreateSalidaDto } from './dto/create-salida.dto.js';
 import { FiltroSalidasDto } from './dto/filtro-salidas.dto.js';
 import { SalidaPolicy } from './salida.policy.js';
@@ -36,6 +38,13 @@ export class SalidasController {
   @Can(SalidaPolicy, 'ver')
   findOne(@Param('id', ParseUUIDPipe) id: string) {
     return this.salidasService.findOne(id);
+  }
+
+  /** Cambia si el cliente quiere factura. */
+  @Patch(':id/factura')
+  @Can(SalidaPolicy, 'cambiarFactura')
+  cambiarFactura(@Param('id', ParseUUIDPipe) id: string, @Body() dto: CambiarFacturaDto) {
+    return this.salidasService.cambiarFactura(id, dto.conFactura);
   }
 
   @Post(':id/anular')

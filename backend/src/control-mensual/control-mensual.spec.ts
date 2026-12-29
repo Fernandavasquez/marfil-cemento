@@ -15,10 +15,15 @@ describe('calcularFila (números de la hoja de noviembre 2026)', () => {
       ajustes: 0,
       final: 1541,
       facturado: 42805,
+      sinFactura: 0,
       porSacar: 5979,
       restanteAnterior: 6550,
       pendiente: 571,
     });
+  });
+
+  it('lo vendido sin factura baja la existencia pero no queda pendiente de facturar', () => {
+    expect(calcularFila({ inicial: 100, compras: 0, ventas: 50, ajustes: 0 }, 30, 0, 20)).toMatchObject({ final: 50, porSacar: 0, pendiente: 0 });
   });
 
   it('UGC y hierro 3/8" legítimo', () => {

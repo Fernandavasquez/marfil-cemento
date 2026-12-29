@@ -6,6 +6,7 @@ import type { Repository } from 'typeorm';
 import type { ProductosService } from '../productos/productos.service.js';
 import type { BancosService } from '../bancos/bancos.service.js';
 import type { InventarioService } from '../inventario/inventario.service.js';
+import { LiberarNotaDto } from './dto/liberar-nota.dto.js';
 import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import { EstadoNotaEntrada, FormaPago, type NotaEntrada } from './entities/nota-entrada.entity.js';
 import {
@@ -280,10 +281,19 @@ describe('NotasEntradaService.facturar', () => {
     expect(where.facturadoEn).toBeDefined();
     expect(cambios).toMatchObject({
       facturaNumero: 'A1B2-123456',
+      facturaSap: null,
       facturaFecha: '2026-12-01',
       facturaObservaciones: null,
       facturadoPor: { id: 'u' },
     });
+  });
+
+  it('guarda el número SAP sin espacios de más y lo borra al quitar la factura', async () => {
+    const { repo, service } = crear(EstadoNotaEntrada.LIBERADO);
+    await service.facturar('n1', { ...datos, numeroSap: ' 5100123456 ' }, usuario);
+    expect(repo.update.mock.calls[0][1]).toMatchObject({ facturaSap: '5100123456' });
+    await service.deshacerFactura('n1');
+    expect(repo.update.mock.calls[1][1]).toMatchObject({ facturaNumero: null, facturaSap: null });
   });
 
   it('no factura un pedido pendiente', async () => {
@@ -316,8 +326,28 @@ describe('NotaEntradaPolicy (facturación)', () => {
   });
 });
 
+describe('LiberarNotaDto', () => {
+  const datos = { piloto: ' Juan   Pérez ', placa: ' c-123bxy ', destino: ' Bodega central ' };
+  const revisar = async (d: object) => {
+    const dto = plainToInstance(LiberarNotaDto, d);
+    return { dto, errores: (await validate(dto)).map((e) => e.property) };
+  };
+
+  it('limpia espacios y guarda la placa en mayúsculas', async () => {
+    const { dto, errores } = await revisar(datos);
+    expect(errores).toEqual([]);
+    expect(dto).toEqual({ piloto: 'Juan Pérez', placa: 'C-123BXY', destino: 'Bodega central' });
+  });
+
+  it('exige piloto, placa y destino', async () => {
+    expect((await revisar({})).errores).toEqual(['piloto', 'placa', 'destino']);
+    expect((await revisar({ ...datos, placa: '   ' })).errores).toEqual(['placa']);
+  });
+});
+
 describe('NotasEntradaService.liberar (suma a la existencia)', () => {
   const usuario = { id: 'u' } as Usuario;
+  const recogida = { piloto: 'Juan Pérez', placa: 'C-123BXY', destino: 'Bodega central' };
   const crear = (estado: EstadoNotaEntrada) => {
     const manager = {
       findOne: vi.fn(async () => ({ id: 'n1', numeroPedido: '0112697063', estado })),
@@ -343,8 +373,8 @@ describe('NotasEntradaService.liberar (suma a la existencia)', () => {
 
   it('marca liberado y anota una compra por cada materia prima', async () => {
     const { manager, inventario, service } = crear(EstadoNotaEntrada.PENDIENTE);
-    await service.liberar('n1', usuario);
-    expect(manager.update.mock.calls[0][2]).toMatchObject({ estado: 'liberado' });
+    await service.liberar('n1', recogida, usuario);
+    expect(manager.update.mock.calls[0][2]).toMatchObject({ estado: 'liberado', ...recogida });
     expect(inventario.mover).toHaveBeenCalledTimes(2);
     expect(inventario.mover.mock.calls[0][1]).toMatchObject({ productoId: 'a', cantidad: 630, tipo: 'compra', notaId: 'n1' });
     expect(inventario.mover.mock.calls[1][1]).toMatchObject({ productoId: 'b', cantidad: 35 });
@@ -352,7 +382,7 @@ describe('NotasEntradaService.liberar (suma a la existencia)', () => {
 
   it('no suma dos veces si el pedido ya estaba liberado', async () => {
     const { manager, inventario, service } = crear(EstadoNotaEntrada.LIBERADO);
-    await expect(service.liberar('n1', usuario)).rejects.toThrow(/ya fue liberado/);
+    await expect(service.liberar('n1', recogida, usuario)).rejects.toThrow(/ya fue liberado/);
     expect(manager.update).not.toHaveBeenCalled();
     expect(inventario.mover).not.toHaveBeenCalled();
   });

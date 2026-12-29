@@ -4,6 +4,8 @@ export interface VentaMes {
   mes: string;
   /** Facturas vigentes del mes, en Q. */
   facturado: number;
+  /** Salidas vigentes del mes que el cliente pidió sin factura, en Q. */
+  sinFactura: number;
   /** Cobros vigentes del mes, en Q. */
   cobrado: number;
   facturas: number;
@@ -12,9 +14,9 @@ export interface VentaMes {
 export interface TopVenta {
   id: string;
   nombre: string;
-  /** Lo facturado en el periodo, en Q. */
+  /** Lo vendido en el periodo (con y sin factura), en Q. */
   monto: number;
-  /** Unidades (materia prima) o facturas (clientes). */
+  /** Unidades (materia prima) o ventas (clientes). */
   cantidad: number;
 }
 
@@ -36,10 +38,10 @@ export function ultimosMeses(hasta: string, n: number): string[] {
 }
 
 /** Rellena con cero los meses sin ventas, para que la gráfica no salte meses. */
-export function completarMeses(meses: string[], filas: { mes: string; facturado: number | string; cobrado: number | string; facturas: number | string }[]): VentaMes[] {
+export function completarMeses(meses: string[], filas: { mes: string; facturado: number | string; sinFactura: number | string; cobrado: number | string; facturas: number | string }[]): VentaMes[] {
   const por = new Map(filas.map((f) => [f.mes, f]));
   return meses.map((mes) => {
     const f = por.get(mes);
-    return { mes, facturado: Number(f?.facturado ?? 0), cobrado: Number(f?.cobrado ?? 0), facturas: Number(f?.facturas ?? 0) };
+    return { mes, facturado: Number(f?.facturado ?? 0), sinFactura: Number(f?.sinFactura ?? 0), cobrado: Number(f?.cobrado ?? 0), facturas: Number(f?.facturas ?? 0) };
   });
 }

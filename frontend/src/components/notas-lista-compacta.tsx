@@ -26,7 +26,9 @@ export function NotasListaCompacta({ notas, cargando, vacio, acciones }: Props) 
   const [viendoId, setViendoId] = useState<string | null>(null);
   // Se busca en la lista actual para que la ficha muestre siempre los datos al día.
   const viendo = notas.find((n) => n.id === viendoId) ?? null;
-  const columnas = 6;
+  // La columna aparece solo si algún pedido ya tiene quién lo recogió.
+  const conRecogida = notas.some((n) => n.piloto);
+  const columnas = conRecogida ? 7 : 6;
 
   return (
     <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
@@ -39,6 +41,7 @@ export function NotasListaCompacta({ notas, cargando, vacio, acciones }: Props) 
             <th className="px-4 py-3 text-right">Total</th>
             <th className="px-4 py-3">Pago</th>
             <th className="px-4 py-3">Estado</th>
+            {conRecogida && <th className="px-4 py-3">Recogió</th>}
             <th className="px-4 py-3" />
           </tr>
         </thead>
@@ -72,6 +75,20 @@ export function NotasListaCompacta({ notas, cargando, vacio, acciones }: Props) 
                 <td className="px-4 py-3">
                   <EstadoNota nota={n} compacto />
                 </td>
+                {conRecogida && (
+                  <td className="px-4 py-3">
+                    {n.piloto ? (
+                      <>
+                        <div>
+                          {n.piloto} <span className="font-mono text-xs whitespace-nowrap text-stone-600">{n.placa}</span>
+                        </div>
+                        <div className="text-xs text-stone-500">Destino: {n.destino}</div>
+                      </>
+                    ) : (
+                      <span className="text-stone-400">—</span>
+                    )}
+                  </td>
+                )}
                 {/* Los botones de la fila no abren la ficha. */}
                 <td className="px-4 py-3 text-right whitespace-nowrap" onClick={(e) => e.stopPropagation()}>
                   <div className="flex items-center justify-end gap-3">

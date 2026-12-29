@@ -20,6 +20,8 @@ interface Props {
   /** Mientras sea false, no se puede descargar (p. ej. falta leer el kárdex). */
   listo: boolean;
   error?: string | null;
+  /** Comprobante para el cliente, si el documento lo lleva. */
+  onComprobante?: () => Promise<void>;
   onPdf: () => Promise<void>;
   onExcel: () => Promise<void>;
   onCerrar: () => void;
@@ -27,9 +29,9 @@ interface Props {
 }
 
 /** Ventana con la ficha de un documento, para ver, imprimir o descargar en PDF o Excel. */
-export function FichaDialogo({ etiqueta, tipo, numero, subtitulo, estado, datos, datosMono = [], acciones, listo, error, onPdf, onExcel, onCerrar, children }: Props) {
+export function FichaDialogo({ etiqueta, tipo, numero, subtitulo, estado, datos, datosMono = [], acciones, listo, error, onComprobante, onPdf, onExcel, onCerrar, children }: Props) {
   const ref = useRef<HTMLDialogElement>(null);
-  const [descargando, setDescargando] = useState<"pdf" | "excel" | null>(null);
+  const [descargando, setDescargando] = useState<"pdf" | "excel" | "comprobante" | null>(null);
   const [errorDescarga, setErrorDescarga] = useState<string | null>(null);
 
   useEffect(() => {
@@ -37,11 +39,11 @@ export function FichaDialogo({ etiqueta, tipo, numero, subtitulo, estado, datos,
     if (d && !d.open) d.showModal();
   }, []);
 
-  async function descargar(tipoArchivo: "pdf" | "excel") {
+  async function descargar(tipoArchivo: "pdf" | "excel" | "comprobante") {
     setDescargando(tipoArchivo);
     setErrorDescarga(null);
     try {
-      await (tipoArchivo === "pdf" ? onPdf() : onExcel());
+      await (tipoArchivo === "comprobante" ? onComprobante?.() : tipoArchivo === "pdf" ? onPdf() : onExcel());
     } catch (e) {
       setErrorDescarga(e instanceof Error ? e.message : "No se pudo descargar");
     } finally {
@@ -50,6 +52,8 @@ export function FichaDialogo({ etiqueta, tipo, numero, subtitulo, estado, datos,
   }
 
   const boton = "rounded-md border border-stone-300 bg-white px-4 py-2 text-sm text-stone-700 hover:bg-stone-100 disabled:opacity-50";
+  // Con el botón de comprobante no cabe todo en una línea: los de descarga se acortan.
+  const prefijo = onComprobante ? "hidden" : "max-sm:hidden";
   const aviso = errorDescarga ?? error;
 
   return (
@@ -73,14 +77,19 @@ export function FichaDialogo({ etiqueta, tipo, numero, subtitulo, estado, datos,
             {acciones}
           </div>
         )}
+        {onComprobante && (
+          <button type="button" onClick={() => descargar("comprobante")} disabled={!!descargando} className="rounded-md bg-amber-600 px-4 py-2 text-sm font-medium text-white hover:bg-amber-700 disabled:opacity-50">
+            {descargando === "comprobante" ? "Generando…" : "Comprobante"}
+          </button>
+        )}
         <button type="button" onClick={() => window.print()} className={`${boton} max-sm:hidden`}>
           Imprimir
         </button>
         <button type="button" onClick={() => descargar("pdf")} disabled={!!descargando || !listo} className={boton}>
-          {descargando === "pdf" ? "Generando…" : <><span className="max-sm:hidden">Descargar </span>PDF</>}
+          {descargando === "pdf" ? "Generando…" : <><span className={prefijo}>Descargar </span>PDF</>}
         </button>
         <button type="button" onClick={() => descargar("excel")} disabled={!!descargando || !listo} className={boton}>
-          {descargando === "excel" ? "Generando…" : <><span className="max-sm:hidden">Descargar </span>Excel</>}
+          {descargando === "excel" ? "Generando…" : <><span className={prefijo}>Descargar </span>Excel</>}
         </button>
         <button type="button" onClick={onCerrar} className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700">
           Cerrar

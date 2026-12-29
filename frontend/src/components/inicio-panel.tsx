@@ -108,6 +108,8 @@ export function InicioPanel() {
   const unidadesSalidas = datos?.salidasMes.reduce((s, x) => s + x.lineas.reduce((t, l) => t + l.cantidad, 0), 0) ?? 0;
   // Todo lo que pasa del primer tramo de antigüedad (0 a 30 días).
   const vencido = datos?.cuentas ? sumar(datos.cuentas.clientes.flatMap((c) => c.facturas.filter((f) => f.dias > 30).map((f) => f.saldo))) : 0;
+  const facturadoMes = sumar(datos?.facturasMes?.map((f) => f.total) ?? []);
+  const sinFacturaMes = sumar(datos?.salidasMes.filter((s) => !s.conFactura).map((s) => s.total) ?? []);
   const mes = ahora ? nombreMes.format(ahora) : "este mes";
 
   // Lo que necesita atención, según lo que cada rol puede resolver.
@@ -189,9 +191,13 @@ export function InicioPanel() {
             {datos.facturasMes && (
               <Cifra
                 href="/facturas-clientes"
-                titulo={`Facturado en ${mes}`}
-                valor={formatoQuetzales(sumar(datos.facturasMes.map((f) => f.total)))}
-                detalle={`${datos.facturasMes.length} factura${datos.facturasMes.length === 1 ? "" : "s"} a clientes`}
+                titulo={`Vendido en ${mes}`}
+                valor={formatoQuetzales(sumar([facturadoMes, sinFacturaMes]))}
+                detalle={
+                  sinFacturaMes > 0
+                    ? `Sin factura: ${formatoQuetzales(sinFacturaMes)}`
+                    : `${datos.facturasMes.length} factura${datos.facturasMes.length === 1 ? "" : "s"} a clientes`
+                }
                 color="border-l-green-600"
               />
             )}
@@ -369,7 +375,7 @@ function Cifra({ href, titulo, valor, detalle, color }: { href: string; titulo: 
     <Link href={href} className={`group flex flex-col gap-1 rounded-xl border border-l-4 border-stone-200 bg-white p-3 shadow-sm transition hover:shadow-md sm:p-4 ${color}`}>
       <span className="text-xs font-medium tracking-wide text-stone-500 uppercase first-letter:uppercase">{titulo}</span>
       <span className="truncate text-lg font-semibold sm:text-2xl xl:text-xl 2xl:text-2xl tabular-nums text-stone-900">{valor}</span>
-      <span className="text-xs text-stone-500 sm:truncate">{detalle}</span>
+      <span className="text-xs text-stone-500">{detalle}</span>
     </Link>
   );
 }

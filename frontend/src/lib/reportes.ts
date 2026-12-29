@@ -19,6 +19,7 @@ import {
   type Unidad,
 } from "./api";
 import type { Reporte } from "./exportar";
+import { textoFacturaSalida } from "./salida";
 import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
 
 export const textoEstadoNota = (n: NotaEntrada) =>
@@ -68,7 +69,11 @@ export function reporteNotas(
         { titulo: "Cuenta", valor: (f) => f.nota.cuenta, ancho: 26 },
         { titulo: "Autorización", valor: (f) => f.nota.autorizacion, ancho: 20 },
         { titulo: "Liberado", valor: (f) => (f.nota.liberadoEn ? formatoFecha(f.nota.liberadoEn) : null), ancho: 17 },
+        { titulo: "Piloto", valor: (f) => f.nota.piloto, ancho: 24 },
+        { titulo: "Placa", valor: (f) => f.nota.placa, ancho: 12 },
+        { titulo: "Destino", valor: (f) => f.nota.destino, ancho: 26 },
         { titulo: "N.º de factura", valor: (f) => f.nota.facturaNumero, ancho: 18 },
+        { titulo: "SAP", valor: (f) => f.nota.facturaSap, ancho: 16 },
         { titulo: "Fecha de factura", valor: (f) => (f.nota.facturaFecha ? formatoDia(f.nota.facturaFecha) : null), ancho: 15 },
       ],
     },
@@ -83,14 +88,17 @@ export function reporteNotas(
               .map((l) => `${l.producto.nombre}\n   ${l.cantidad.toLocaleString("es-GT")} × ${formatoPrecio(l.precioUnitario)} = ${formatoQuetzales(l.subtotal)}`)
               .join("\n"),
         },
-        { titulo: "Lugar de entrega", valor: (n) => n.lugarEntrega },
+        {
+          titulo: "Entrega",
+          valor: (n) => (n.piloto ? `${n.lugarEntrega}\nRecogió: ${n.piloto} · ${n.placa ?? ""}\nDestino: ${n.destino ?? ""}` : n.lugarEntrega),
+        },
         { titulo: "Total", valor: (n) => n.total, tipo: "dinero", total: true },
         { titulo: "Pago", valor: (n) => `${textoFormaPago(n.formaPago)} · ${n.banco}\n${n.autorizacion}` },
         {
           titulo: "Estado",
           valor: (n) =>
             n.facturadoEn
-              ? `Facturado\n${n.facturaNumero ?? ""}${n.facturaFecha ? `\n${formatoDia(n.facturaFecha)}` : ""}`
+              ? `Facturado\n${n.facturaNumero ?? ""}${n.facturaSap ? `\nSAP ${n.facturaSap}` : ""}${n.facturaFecha ? `\n${formatoDia(n.facturaFecha)}` : ""}`
               : n.liberadoEn
                 ? `Liberado\n${formatoFecha(n.liberadoEn)}`
                 : "Por recoger",
@@ -215,8 +223,10 @@ export function reporteSalidas(
         { titulo: "Código", valor: (f) => f.linea.producto.codigo, ancho: 10 },
         { titulo: "Materia prima", valor: (f) => f.linea.producto.nombre, ancho: 28 },
         { titulo: "Cantidad", valor: (f) => (vigente(f.salida) ? f.linea.cantidad : null), tipo: "numero", ancho: 10, total: true },
+        { titulo: "Precio c/u", valor: (f) => f.linea.precioUnitario, tipo: "precio", ancho: 12 },
+        { titulo: "Subtotal", valor: (f) => (vigente(f.salida) ? f.linea.subtotal : null), tipo: "dinero", ancho: 15, total: true },
         { titulo: "Cantidad anulada", valor: (f) => (vigente(f.salida) ? null : f.linea.cantidad), tipo: "numero", ancho: 16 },
-        { titulo: "Factura", valor: (f) => (f.salida.factura ? formatoFactura(f.salida.factura) : vigente(f.salida) ? "Sin factura" : ""), ancho: 14 },
+        { titulo: "Factura", valor: (f) => (vigente(f.salida) ? textoFacturaSalida(f.salida) : ""), ancho: 18 },
         { titulo: "Motivo de anulación", valor: (f) => f.salida.motivoAnulacion, ancho: 30 },
         { titulo: "Observaciones", valor: (f) => f.salida.observaciones, ancho: 30 },
         { titulo: "Registró", valor: (f) => f.salida.registradoPor.nombre, ancho: 18 },
@@ -231,6 +241,8 @@ export function reporteSalidas(
           titulo: "Materia prima",
           valor: (s) => s.lineas.map((l) => `${formatoCantidad(l.cantidad)} · ${l.producto.nombre}`).join("\n"),
         },
+        { titulo: "Total", valor: (s) => (vigente(s) ? s.total : null), tipo: "dinero", total: true },
+        { titulo: "Factura", valor: (s) => (vigente(s) ? textoFacturaSalida(s) : "") },
         { titulo: "Observaciones", valor: (s) => [s.observaciones, s.motivoAnulacion && `Motivo de anulación: ${s.motivoAnulacion}`].filter(Boolean).join("\n") },
         { titulo: "Registró", valor: (s) => s.registradoPor.nombre },
       ],

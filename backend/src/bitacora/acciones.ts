@@ -43,6 +43,7 @@ export const ACCIONES: Record<string, Accion> = {
   'PATCH /productos/:id': { modulo: 'Materia prima', accion: 'Editó materia prima' },
   'DELETE /productos/:id': { modulo: 'Materia prima', accion: 'Eliminó materia prima' },
   'POST /salidas': { modulo: 'Salidas de bodega', accion: 'Registró una salida' },
+  'PATCH /salidas/:id/factura': { modulo: 'Salidas de bodega', accion: 'Cambió si la salida lleva factura' },
   'POST /salidas/:id/anular': { modulo: 'Salidas de bodega', accion: 'Anuló una salida' },
   'POST /usuarios': { modulo: 'Usuarios', accion: 'Creó un usuario' },
   'PATCH /usuarios/:id': { modulo: 'Usuarios', accion: 'Editó un usuario' },
@@ -63,6 +64,8 @@ export function referenciaDe(clave: string, respuesta: Datos, cuerpo: Datos, par
     return texto(x.serie) ? `${texto(x.serie)}-${texto(x.numero)}` : texto(x.numero);
   };
   if (clave.startsWith('POST /cobros')) {
+    const s = r.salida as Record<string, unknown> | null | undefined;
+    if (s) return [q(r.monto), `salida ${texto(s.numero)}`, nombreDe(s.cliente)].filter(Boolean).join(' · ');
     const f = (r.factura ?? {}) as Record<string, unknown>;
     return [q(r.monto), `factura ${factura(f)}`, nombreDe(f.cliente)].filter(Boolean).join(' · ');
   }
@@ -95,6 +98,13 @@ export function detalleDe(clave: string, cuerpo: Datos): string {
   if (!cuerpo) return '';
   const partes: string[] = [];
   if (texto(cuerpo.motivo)) partes.push(`Motivo: ${texto(cuerpo.motivo)}`);
+  if (clave === 'POST /notas-entrada/:id/liberar') {
+    partes.push(`Recogió: ${texto(cuerpo.piloto)}`, `Placa: ${texto(cuerpo.placa)}`, `Destino: ${texto(cuerpo.destino)}`);
+  }
+  if (clave.endsWith('/salidas/:id/factura') || clave === 'POST /salidas') {
+    if (cuerpo.conFactura === false) partes.push('Sin factura');
+    else if (clave !== 'POST /salidas') partes.push('Con factura');
+  }
   if (clave.startsWith('PATCH /') && clave.endsWith('/:id')) {
     const campos = Object.keys(cuerpo).filter((k) => !/password|contrasena/i.test(k));
     if ('activo' in cuerpo) partes.push(cuerpo.activo ? 'Lo activó' : 'Lo desactivó');

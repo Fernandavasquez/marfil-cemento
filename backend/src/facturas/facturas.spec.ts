@@ -192,10 +192,10 @@ describe('estadísticas del inicio', () => {
     const { completarMeses, ultimosMeses } = await import('./estadisticas.js');
     const meses = ultimosMeses('2027-02', 12);
     expect([meses[0], meses.at(-1), meses.length]).toEqual(['2026-03', '2027-02', 12]);
-    const r = completarMeses(['2026-11', '2026-12'], [{ mes: '2026-12', facturado: '1500.50', cobrado: '200', facturas: 3 }]);
+    const r = completarMeses(['2026-11', '2026-12'], [{ mes: '2026-12', facturado: '1500.50', sinFactura: '80', cobrado: '200', facturas: 3 }]);
     expect(r).toEqual([
-      { mes: '2026-11', facturado: 0, cobrado: 0, facturas: 0 },
-      { mes: '2026-12', facturado: 1500.5, cobrado: 200, facturas: 3 },
+      { mes: '2026-11', facturado: 0, sinFactura: 0, cobrado: 0, facturas: 0 },
+      { mes: '2026-12', facturado: 1500.5, sinFactura: 80, cobrado: 200, facturas: 3 },
     ]);
   });
 });
@@ -203,7 +203,7 @@ describe('estadísticas del inicio', () => {
 describe('facturas ligadas a salidas', () => {
   // En cada caso la 1.ª consulta es la del mes cerrado (ninguno).
   const linea = [{ productoId: 'a', cantidad: 1, precioUnitario: 1 }];
-  const salida = (id: string, cliente = 'c1', numero = 10) => ({ id, numero, cliente_id: cliente });
+  const salida = (id: string, cliente = 'c1', numero = 10) => ({ id, numero, cliente_id: cliente, con_factura: true });
 
   it('guarda el enlace con las salidas del mismo cliente', async () => {
     const { repo, service } = crear();

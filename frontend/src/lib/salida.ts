@@ -2,7 +2,7 @@
 import type { LineaSalida, MovimientoInventario, Salida } from "./api";
 import { exportarExcel } from "./exportar";
 import { descargarFichaPdf } from "./ficha-pdf";
-import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoSalida } from "./formato";
+import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
 
 export interface FilaKardexSalida {
   linea: LineaSalida;
@@ -25,6 +25,12 @@ export function filasKardexSalida(s: Salida, movimientos: MovimientoInventario[]
   });
 }
 
+/** Factura que la cobra, o si falta facturarla o el cliente no quiso. */
+export const textoFacturaSalida = (s: Salida) => (s.factura ? formatoFactura(s.factura) : s.conFactura ? "Por facturar" : "No quiere factura");
+
+/** Se le da comprobante de venta a la salida vigente que no lleva factura. */
+export const llevaComprobante = (s: Salida) => s.estado === "vigente" && !s.conFactura;
+
 /** Datos de la salida, en el orden en que se muestran en la ficha, el PDF y el Excel. */
 export function datosSalida(s: Salida): [string, string][] {
   const datos: [string, string][] = [
@@ -38,7 +44,8 @@ export function datosSalida(s: Salida): [string, string][] {
   if (s.estado === "anulada") {
     datos.push(["Anulada", [s.anuladaEn && formatoFecha(s.anuladaEn), s.anuladaPor?.nombre].filter(Boolean).join(" · ")]);
     datos.push(["Motivo", s.motivoAnulacion ?? ""]);
-  } else if (s.factura !== undefined) datos.push(["Factura", s.factura ? formatoFactura(s.factura) : "Sin factura"]);
+  } else datos.push(["Factura", textoFacturaSalida(s)]);
+  if (s.precioEstimado) datos.push(["Precios", "Se registró sin precio: se usa el precio de venta actual"]);
   if (s.observaciones) datos.push(["Observaciones", s.observaciones]);
   return datos;
 }
@@ -57,6 +64,8 @@ export async function descargarSalidaExcel(s: Salida, filas: FilaKardexSalida[])
         { titulo: "Código", valor: (f) => f.linea.producto.codigo, ancho: 10 },
         { titulo: "Materia prima", valor: (f) => f.linea.producto.nombre, ancho: 30 },
         { titulo: "Cantidad", valor: (f) => f.linea.cantidad, tipo: "numero", ancho: 12, total: true },
+        { titulo: "Precio", valor: (f) => f.linea.precioUnitario, tipo: "precio", ancho: 12 },
+        { titulo: "Subtotal", valor: (f) => f.linea.subtotal, tipo: "dinero", ancho: 16, total: true },
         { titulo: "Existencia antes", valor: (f) => f.antes, tipo: "numero", ancho: 16 },
         { titulo: "Quedó en", valor: (f) => f.despues, tipo: "numero", ancho: 14 },
       ],
@@ -72,14 +81,41 @@ export async function descargarSalidaPdf(s: Salida, filas: FilaKardexSalida[]) {
     estado: s.estado === "anulada" ? `ANULADA · ${formatoDia(s.fecha)}` : formatoDia(s.fecha),
     datos: datosSalida(s),
     tituloTabla: "Kárdex de la salida",
-    head: ["Materia prima", "Cantidad", "Existencia antes", "Quedó en"],
+    head: ["Materia prima", "Cantidad", "Precio", "Subtotal", "Existencia antes", "Quedó en"],
     body: filas.map((f) => [
       `${f.linea.producto.nombre}  (${f.linea.producto.codigo})`,
       `−${formatoCantidad(f.linea.cantidad)}`,
+      formatoPrecio(f.linea.precioUnitario),
+      formatoQuetzales(f.linea.subtotal),
       numero(f.antes),
       numero(f.despues),
     ]),
-    foot: ["TOTAL", `−${formatoCantidad(unidades(s))}`, "", ""],
+    foot: ["TOTAL", `−${formatoCantidad(unidades(s))}`, "", formatoQuetzales(s.total), "", ""],
     archivo: `salida-${formatoSalida(s.numero)}`,
+  });
+}
+
+/** Comprobante para el cliente que no quiso factura: qué se llevó, a qué precio y el total. */
+export async function descargarComprobantePdf(s: Salida) {
+  const datos: [string, string][] = [
+    ["Fecha", formatoDia(s.fecha)],
+    ["Cliente", s.cliente.nombre],
+  ];
+  if (s.cliente.direccion) datos.push(["Dirección", s.cliente.direccion]);
+  if (s.cliente.telefono) datos.push(["Teléfono", s.cliente.telefono]);
+  datos.push(["Atendió", s.registradoPor.nombre]);
+  if (s.observaciones) datos.push(["Observaciones", s.observaciones]);
+  await descargarFichaPdf({
+    tipo: "COMPROBANTE DE VENTA",
+    numero: formatoSalida(s.numero),
+    subtitulo: "Cemento y materiales de construcción",
+    estado: formatoDia(s.fecha),
+    datos,
+    tituloTabla: "Detalle de la venta",
+    head: ["Producto", "Cantidad", "Precio", "Subtotal"],
+    body: s.lineas.map((l) => [l.producto.nombre, formatoCantidad(l.cantidad), formatoPrecio(l.precioUnitario), formatoQuetzales(l.subtotal)]),
+    foot: ["TOTAL", formatoCantidad(unidades(s)), "", formatoQuetzales(s.total)],
+    nota: "Este comprobante no es una factura ni tiene validez fiscal.",
+    archivo: `comprobante-${formatoSalida(s.numero)}`,
   });
 }

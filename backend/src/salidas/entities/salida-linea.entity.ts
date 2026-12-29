@@ -1,4 +1,5 @@
 import { Column, Entity, JoinColumn, ManyToOne, PrimaryGeneratedColumn, type Relation } from 'typeorm';
+import { decimalTransformer } from '../../common/decimal.transformer.js';
 import { Producto } from '../../productos/entities/producto.entity.js';
 import { Salida } from './salida.entity.js';
 
@@ -22,4 +23,12 @@ export class SalidaLinea {
 
   @Column({ type: 'int' })
   cantidad: number;
+
+  /** Precio de venta al que se entregó. Vacío en salidas anteriores a este control. */
+  @Column({ name: 'precio_unitario', type: 'numeric', precision: 12, scale: 4, nullable: true, transformer: decimalTransformer })
+  precioUnitario: number | null;
+
+  /** cantidad × precio, redondeado a centavos. Lo calcula el backend. */
+  @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: decimalTransformer })
+  subtotal: number | null;
 }

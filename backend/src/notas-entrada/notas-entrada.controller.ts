@@ -17,6 +17,7 @@ import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import { FiltroNotasDto } from './dto/filtro-notas.dto.js';
+import { LiberarNotaDto } from './dto/liberar-nota.dto.js';
 import { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaPolicy } from './nota-entrada.policy.js';
 import { NotasEntradaService } from './notas-entrada.service.js';
@@ -52,8 +53,12 @@ export class NotasEntradaController {
   @Post(':id/liberar')
   @HttpCode(HttpStatus.OK)
   @Can(NotaEntradaPolicy, 'liberar')
-  liberar(@Param('id', ParseUUIDPipe) id: string, @CurrentUser() usuario: Usuario) {
-    return this.notasService.liberar(id, usuario);
+  liberar(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() dto: LiberarNotaDto,
+    @CurrentUser() usuario: Usuario,
+  ) {
+    return this.notasService.liberar(id, dto, usuario);
   }
 
   @Post(':id/facturar')

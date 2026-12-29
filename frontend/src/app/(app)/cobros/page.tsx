@@ -6,7 +6,7 @@ export default function CobrosPage() {
       <header className="mb-8">
         <h1 className="text-2xl font-semibold tracking-tight">Cobros a clientes</h1>
         <p className="text-sm text-stone-600">
-          Lo que debe cada cliente por sus facturas y desde cuándo. Registra los pagos completos o los abonos; el saldo de la factura baja solo.
+          Lo que debe cada cliente por sus facturas y sus compras sin factura, y desde cuándo. Registra los pagos completos o los abonos; el saldo baja solo.
         </p>
       </header>
       <CobrosPanel />

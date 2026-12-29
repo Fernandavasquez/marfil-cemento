@@ -89,6 +89,23 @@ describe('CreateSalidaDto', () => {
   });
 });
 
+describe('salidas facturadas por partes', () => {
+  it('"por facturar" incluye las parciales y "facturadas" solo las completas', async () => {
+    const { repo, service } = crear();
+    const s = (id: string) => ({ id, estado: 'vigente', conFactura: true, lineas: [{ id: `l-${id}`, cantidad: 250, precioUnitario: 1, subtotal: 250, producto: productos.a }] });
+    Object.assign(repo, { find: vi.fn(async () => [s('parcial'), s('completa'), s('nada')]) });
+    const facturado: Record<string, number> = { parcial: 100, completa: 250, nada: 0 };
+    (repo.manager.query as unknown as { mockImplementation: (f: (q: string) => Promise<object[]>) => void }).mockImplementation(async (q) =>
+      q.includes('linea_id')
+        ? Object.entries(facturado).map(([k, n]) => ({ salida_id: k, linea_id: `l-${k}`, producto_id: 'a', cantidad: 250, facturado: String(n) }))
+        : ['parcial', 'completa'].map((k) => ({ salida_id: k, id: 'f1', serie: '', numero: '1' })),
+    );
+    const no = await service.findAll({ facturada: 'no' });
+    expect(no.map((x) => [x.id, x.lineas[0]!.facturado])).toEqual([['parcial', 100], ['nada', 0]]);
+    expect((await service.findAll({ facturada: 'si' })).map((x) => x.id)).toEqual(['completa']);
+  });
+});
+
 describe('salidas sin factura', () => {
   const linea = [{ productoId: 'a', cantidad: 2 }];
   it('por omisión lleva factura; sin factura necesita precio', async () => {

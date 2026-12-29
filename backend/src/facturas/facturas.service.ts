@@ -10,11 +10,12 @@ import {
   type FindOptionsWhere,
 } from 'typeorm';
 import { ClientesService } from '../clientes/clientes.service.js';
+import { nitValido, normalizarNit } from '../clientes/nit.js';
 import { saldoFactura } from '../cobros/calculo.js';
 import { calcularSubtotal, calcularTotal, quetzales } from '../common/dinero.js';
 import { exigirMesAbierto } from '../common/cierres.js';
 import { hoyGuatemala, validarFecha } from '../common/fechas.js';
-import { facturasDeSalidas, textoSalida } from '../common/salidas-facturadas.js';
+import { lineasFacturadas, textoSalida } from '../common/salidas-facturadas.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
 import { ProductosService } from '../productos/productos.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
@@ -22,6 +23,7 @@ import type { CreateFacturaDto } from './dto/create-factura.dto.js';
 import type { FiltroFacturasDto } from './dto/filtro-facturas.dto.js';
 import type { FiltroResumenDto } from './dto/filtro-resumen.dto.js';
 import { completarMeses, ultimosMeses, type Estadisticas, type TopVenta } from './estadisticas.js';
+import { repartir, type Reparto } from './reparto.js';
 import { armarResumen, type FilaResumenBruta, type ResumenFacturacion } from './resumen.js';
 import { FacturaLinea } from './entities/factura-linea.entity.js';
 import { EstadoFactura, Factura } from './entities/factura.entity.js';
@@ -77,13 +79,15 @@ export class FacturasService {
     const salidaIds = dto.salidaIds ?? [];
     if (new Set(salidaIds).size !== salidaIds.length) throw new BadRequestException('Hay una salida repetida');
 
+    const otroNombre = this.revisarOtroNombre(dto, salidaIds);
+
     await exigirMesAbierto(this.facturasRepo.manager, dto.fecha, 'registrar facturas en él');
     const existente = await this.facturasRepo.findOne({ where: { serie, numero }, loadEagerRelations: false });
     if (existente) throw new ConflictException(`La factura ${textoFactura({ serie, numero })} ya está registrada`);
 
     try {
       const id = await this.facturasRepo.manager.transaction(async (manager) => {
-        await this.revisarSalidas(manager, salidaIds, cliente.id);
+        const reparto = await this.revisarSalidas(manager, salidaIds, cliente.id, lineas);
         const repo = manager.getRepository(Factura);
         const factura = await repo.save(
           repo.create({
@@ -91,6 +95,7 @@ export class FacturasService {
           numero,
           fecha: dto.fecha,
           cliente,
+          ...otroNombre,
           lineas,
           total: calcularTotal(lineas.map((l) => l.subtotal)),
           observaciones: dto.observaciones?.trim() || null,
@@ -101,6 +106,11 @@ export class FacturasService {
           await manager.query(
             `INSERT INTO facturas_salidas (factura_id, salida_id) SELECT $1, UNNEST($2::uuid[])`,
             [factura.id, salidaIds],
+          );
+          await manager.query(
+            `INSERT INTO facturas_salidas_lineas (factura_id, salida_linea_id, cantidad)
+             SELECT $1, * FROM UNNEST($2::uuid[], $3::int[])`,
+            [factura.id, reparto.map((r) => r.lineaId), reparto.map((r) => r.cantidad)],
           );
         }
         return factura.id;
@@ -119,15 +129,36 @@ export class FacturasService {
   }
 
   /**
-   * Las salidas a ligar deben existir, ser del cliente de la factura, no estar anuladas, ni en otra
-   * factura vigente, ni marcadas "sin factura". Se bloquean para que dos facturas no tomen la misma salida a la vez.
+   * El cliente sigue siendo quien compró: el otro nombre solo cambia a quién sale la factura.
+   * Por eso va siempre ligada a sus salidas, para que se vea de qué compra es.
    */
-  private async revisarSalidas(manager: EntityManager, salidaIds: string[], clienteId: string) {
-    if (!salidaIds.length) return;
+  private revisarOtroNombre(dto: CreateFacturaDto, salidaIds: string[]) {
+    const aNombreDe = dto.aNombreDe?.trim() || null;
+    const nit = dto.aNombreNit?.trim() || null;
+    if (!aNombreDe && !nit) return { aNombreDe: null, aNombreNit: null };
+    if (!aNombreDe) throw new BadRequestException('Ingresa el nombre que llevará la factura');
+    if (!nit) throw new BadRequestException('Ingresa el NIT que llevará la factura, o C/F');
+    const aNombreNit = normalizarNit(nit);
+    if (!nitValido(aNombreNit)) {
+      throw new BadRequestException(`El NIT ${nit} no es válido: solo números, con una K opcional al final (o C/F).`);
+    }
+    if (!salidaIds.length) {
+      throw new BadRequestException('Para facturar a otro nombre, marca la salida de quien compró');
+    }
+    return { aNombreDe, aNombreNit };
+  }
+
+  /**
+   * Las salidas a ligar deben existir, ser del cliente de la factura, no estar anuladas ni marcadas
+   * "sin factura", y tener por facturar lo que cobra la factura. Se bloquean para que dos facturas a la vez no
+   * pasen de lo que falta. Devuelve cuánto se cobra de cada línea, empezando por la salida más antigua.
+   */
+  private async revisarSalidas(manager: EntityManager, salidaIds: string[], clienteId: string, lineas: FacturaLinea[]): Promise<Reparto[]> {
+    if (!salidaIds.length) return [];
     const filas = (await manager.query(
-      `SELECT id, numero, cliente_id, estado, con_factura FROM salidas WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
+      `SELECT id, numero, to_char(fecha, 'YYYY-MM-DD') AS fecha, cliente_id, estado, con_factura FROM salidas WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`,
       [salidaIds],
-    )) as { id: string; numero: number; cliente_id: string; estado: string; con_factura: boolean }[];
+    )) as { id: string; numero: number; fecha: string; cliente_id: string; estado: string; con_factura: boolean }[];
     if (filas.length !== salidaIds.length) throw new NotFoundException('Una de las salidas ya no existe: vuelve a cargar la lista');
     const ajena = filas.find((s) => s.cliente_id !== clienteId);
     if (ajena) throw new BadRequestException(`La salida ${textoSalida(ajena.numero)} es de otro cliente`);
@@ -137,13 +168,15 @@ export class FacturasService {
     if (sinFactura) {
       throw new ConflictException(`La salida ${textoSalida(sinFactura.numero)} es sin factura: cámbiala primero a "con factura" en Salidas de bodega`);
     }
-    const facturadas = await facturasDeSalidas(manager, salidaIds);
-    const ocupada = filas.find((s) => facturadas.has(s.id));
-    if (ocupada) {
-      throw new ConflictException(
-        `La salida ${textoSalida(ocupada.numero)} ya está en la factura ${textoFactura(facturadas.get(ocupada.id)!)}`,
-      );
-    }
+    const deSalidas = await lineasFacturadas(manager, salidaIds);
+    const r = repartir(
+      lineas.map((l) => ({ productoId: l.producto.id, nombre: l.producto.nombre, cantidad: l.cantidad })),
+      [...filas]
+        .sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero)
+        .map((s) => ({ id: s.id, numero: s.numero, lineas: deSalidas.filter((l) => l.salidaId === s.id) })),
+    );
+    if ('error' in r) throw new ConflictException(r.error);
+    return r.reparto;
   }
 
   /**

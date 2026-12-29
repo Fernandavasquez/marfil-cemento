@@ -20,10 +20,12 @@ import {
   formatoQuetzales,
   formatoSalida,
   hoyLocal,
+  nitValido,
 } from "@/lib/formato";
 import { reporteFacturas } from "@/lib/reportes";
 import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
+import { avanceFactura, pendienteLinea } from "@/lib/salida";
 import { textoDocumentoCobro } from "@/lib/cobros";
 import { RegistrarCobroDialogo } from "./cobro-dialogo";
 import { ExportarBoton } from "./exportar-boton";
@@ -89,10 +91,16 @@ function Contenido() {
   const [clienteId, setClienteId] = useState("");
   const [lineas, setLineas] = useState<LineaForm[]>(() => [lineaVacia()]);
   const [observaciones, setObservaciones] = useState("");
-  // Salidas sin factura del cliente elegido (se guardan con el cliente al que pertenecen).
+  // Salidas con algo por facturar del cliente elegido (se guardan con el cliente al que pertenecen).
   const [salidasCliente, setSalidasCliente] = useState<{ clienteId: string; salidas: Salida[] } | null>(null);
   const [salidaIds, setSalidaIds] = useState<string[]>([]);
   const [recargaSalidas, setRecargaSalidas] = useState(0);
+  // Se quiso guardar sin marcar salidas, aunque el cliente tiene pendientes.
+  const [avisoSalidas, setAvisoSalidas] = useState(false);
+  // Quien compró pidió la factura a otro nombre o NIT.
+  const [otroNombre, setOtroNombre] = useState(false);
+  const [aNombreDe, setANombreDe] = useState("");
+  const [aNombreNit, setANombreNit] = useState("");
 
   // Filtros
   const [desde, setDesde] = useState(() => `${hoyLocal().slice(0, 7)}-01`);
@@ -170,11 +178,20 @@ function Contenido() {
   function elegirCliente(id: string) {
     setClienteId(id);
     setSalidaIds([]);
+    setAvisoSalidas(false);
+    quitarOtroNombre();
   }
 
-  /** Marca o desmarca salidas y arma las líneas con lo despachado en ellas (conserva los precios ya escritos). */
+  function quitarOtroNombre() {
+    setOtroNombre(false);
+    setANombreDe("");
+    setANombreNit("");
+  }
+
+  /** Marca o desmarca salidas y arma las líneas con lo que falta facturar de ellas (conserva los precios ya escritos). */
   function elegirSalidas(ids: string[]) {
     setSalidaIds(ids);
+    setAvisoSalidas(false);
     const elegidas = (pendientesCliente ?? []).filter((s) => ids.includes(s.id));
     if (!elegidas.length) {
       setLineas([lineaVacia()]);
@@ -185,7 +202,8 @@ function Contenido() {
     const precios = new Map<string, number>();
     for (const salida of [...elegidas].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero)) {
       for (const l of salida.lineas) {
-        cantidades.set(l.producto.id, (cantidades.get(l.producto.id) ?? 0) + l.cantidad);
+        if (!pendienteLinea(l)) continue;
+        cantidades.set(l.producto.id, (cantidades.get(l.producto.id) ?? 0) + pendienteLinea(l));
         if (l.precioUnitario > 0) precios.set(l.producto.id, l.precioUnitario);
       }
     }
@@ -199,6 +217,33 @@ function Contenido() {
   }
 
   const clientesActivos = useMemo(() => clientes.filter((c) => c.activo), [clientes]);
+
+  /** Lo que falta facturar de cada materia prima en las salidas marcadas. */
+  const pendienteMarcado = new Map<string, number>();
+  for (const s of pendientesCliente ?? []) {
+    if (!salidaIds.includes(s.id)) continue;
+    for (const l of s.lineas) pendienteMarcado.set(l.producto.id, (pendienteMarcado.get(l.producto.id) ?? 0) + pendienteLinea(l));
+  }
+  const excede = (l: LineaForm) => salidaIds.length > 0 && !!l.productoId && Number(l.cantidad) > (pendienteMarcado.get(l.productoId) ?? 0);
+
+  /** Las salidas pendientes, de la más antigua, que alcanzan a cubrir justo lo escrito en la factura; null si no alcanzan. */
+  function salidasQueCubren(): Salida[] | null {
+    const faltan = new Map(lineas.map((l) => [l.productoId, Number(l.cantidad)]));
+    const usadas: Salida[] = [];
+    for (const s of [...(pendientesCliente ?? [])].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.numero - b.numero)) {
+      let usa = false;
+      for (const l of s.lineas) {
+        const toma = Math.min(faltan.get(l.producto.id) ?? 0, pendienteLinea(l));
+        if (toma <= 0) continue;
+        faltan.set(l.producto.id, faltan.get(l.producto.id)! - toma);
+        usa = true;
+      }
+      if (usa) usadas.push(s);
+    }
+    return usadas.length && [...faltan.values()].every((n) => n <= 0) ? usadas : null;
+  }
+  const nitMalo = otroNombre && aNombreNit.trim() !== "" && !nitValido(aNombreNit);
+  const propuestas = avisoSalidas ? salidasQueCubren() : null;
   const subtotales = lineas.map((l) => calcularSubtotal(Number(l.cantidad), Number(l.precio)));
   const total = sumar(subtotales);
   const vigentes = facturas.filter((f) => f.estado === "vigente");
@@ -219,8 +264,16 @@ function Contenido() {
     );
   }
 
-  async function onSubmit(event: FormEvent<HTMLFormElement>) {
+  function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!salidaIds.length && pendientesCliente?.length) {
+      setAvisoSalidas(true);
+      return;
+    }
+    void guardar(salidaIds);
+  }
+
+  async function guardar(ligar: string[]) {
     const cliente = clientes.find((c) => c.id === clienteId);
     setGuardando(true);
     setExito(null);
@@ -232,12 +285,15 @@ function Contenido() {
         clienteId,
         lineas: lineas.map((l) => ({ productoId: l.productoId, cantidad: Number(l.cantidad), precioUnitario: Number(l.precio) })),
         observaciones: observaciones.trim() || undefined,
-        salidaIds: salidaIds.length ? salidaIds : undefined,
+        ...(otroNombre ? { aNombreDe: aNombreDe.trim(), aNombreNit: aNombreNit.trim() } : {}),
+        salidaIds: ligar.length ? ligar : undefined,
       });
       setSalidaIds([]);
+      setAvisoSalidas(false);
       setRecargaSalidas((n) => n + 1);
       setNumero("");
       setClienteId("");
+      quitarOtroNombre();
       setLineas([lineaVacia()]);
       setObservaciones("");
       setFecha(hoyLocal());
@@ -308,6 +364,7 @@ function Contenido() {
             setAnulando(null);
             setError(null);
             setExito(`Factura ${formatoFactura(f)} anulada.`);
+            setRecargaSalidas((n) => n + 1);
             await cargarFacturas();
           }}
         />
@@ -354,7 +411,7 @@ function Contenido() {
                   <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <p className="text-xs text-stone-500">
-                        Marca las salidas que cobra esta factura: las líneas se llenan con lo despachado y puedes ajustarlas. Así se sabe con exactitud qué falta facturar.
+                        Marca las salidas que cobra esta factura: las líneas se llenan con lo que falta facturar. Si facturas solo una parte, baja la cantidad y el resto queda pendiente.
                       </p>
                       <button
                         type="button"
@@ -384,8 +441,13 @@ function Contenido() {
                                 <span className="text-stone-500"> · {formatoDia(sal.fecha)}</span>
                                 <span className="block truncate text-xs text-stone-600">
                                   {primera ? (resto.length ? `${primera.producto.nombre} y ${resto.length} más` : primera.producto.nombre) : "—"} ·{" "}
-                                  {formatoCantidad(sal.lineas.reduce((t, l) => t + l.cantidad, 0))} unidades · {formatoQuetzales(sal.total)}
+                                  {formatoCantidad(avanceFactura(sal).total)} unidades · {formatoQuetzales(sal.total)}
                                 </span>
+                                {avanceFactura(sal).parcial && (
+                                  <span className="block text-xs font-medium text-amber-800">
+                                    Facturado {formatoCantidad(avanceFactura(sal).facturado)}, faltan {formatoCantidad(avanceFactura(sal).falta)}
+                                  </span>
+                                )}
                               </span>
                             </label>
                           </li>
@@ -397,13 +459,38 @@ function Contenido() {
               </fieldset>
             )}
 
+            {!!pendientesCliente?.length && (
+              <div className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
+                <label className="flex cursor-pointer items-start gap-3 text-sm">
+                  <input type="checkbox" checked={otroNombre} onChange={(e) => (e.target.checked ? setOtroNombre(true) : quitarOtroNombre())} className="mt-0.5" />
+                  <span>
+                    <span className="font-medium">Facturar a otro nombre o NIT</span>
+                    <span className="block text-xs text-stone-500">Cuando lo pide quien compró. La venta y el saldo siguen siendo de quien compró, y su nombre queda en la factura.</span>
+                  </span>
+                </label>
+                {otroNombre && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
+                    <label className={etiqueta}>
+                      A nombre de
+                      <input value={aNombreDe} onChange={(e) => setANombreDe(e.target.value)} required maxLength={120} placeholder="Nombre que llevará la factura" className={input} />
+                    </label>
+                    <label className={etiqueta}>
+                      NIT
+                      <input value={aNombreNit} onChange={(e) => setANombreNit(e.target.value)} required maxLength={20} placeholder="1234567-9 o C/F" autoComplete="off" aria-invalid={nitMalo} className={`${input} uppercase ${nitMalo ? "border-red-400" : ""}`} />
+                      {nitMalo && <span className="font-normal text-red-600">Solo números, con una K opcional al final, o C/F</span>}
+                    </label>
+                  </div>
+                )}
+              </div>
+            )}
+
             <fieldset className="flex flex-col gap-3 rounded-lg border border-stone-200 p-4 sm:col-span-2 lg:col-span-4">
               <legend className="px-1 text-xs font-semibold uppercase tracking-wide text-stone-500">Materia prima facturada</legend>
               {lineas.map((l, i) => {
                 const elegidasEnOtras = new Set(lineas.filter((o) => o.clave !== l.clave).map((o) => o.productoId));
                 return (
-                  <div key={l.clave} className="grid grid-cols-2 items-end gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 lg:grid-cols-[2rem_1fr_8rem_9rem_9rem_auto]">
-                    <span className="hidden pb-2 text-sm font-medium text-stone-400 lg:block">{i + 1}.</span>
+                  <div key={l.clave} className="grid grid-cols-2 items-start gap-3 border-b border-stone-100 pb-3 last:border-0 last:pb-0 lg:grid-cols-[2rem_1fr_8rem_9rem_9rem_auto]">
+                    <span className="hidden pt-7 text-sm font-medium text-stone-400 lg:block">{i + 1}.</span>
                     <label className={`${etiqueta} col-span-2 lg:col-span-1`}>
                       Materia prima
                       <ComboBuscar
@@ -423,7 +510,18 @@ function Contenido() {
                     </label>
                     <label className={etiqueta}>
                       Cantidad
-                      <input type="number" min="1" step="1" required value={l.cantidad} onChange={(e) => cambiarLinea(l.clave, { cantidad: e.target.value })} placeholder="0" className={input} />
+                      <input type="number" min="1" step="1" required value={l.cantidad} onChange={(e) => cambiarLinea(l.clave, { cantidad: e.target.value })} placeholder="0" aria-invalid={excede(l)} className={`${input} ${excede(l) ? "border-red-400" : ""}`} />
+                      {salidaIds.length > 0 && l.productoId && (
+                        <span className={`font-normal ${excede(l) ? "text-red-600" : "text-stone-500"}`}>
+                          {!pendienteMarcado.get(l.productoId)
+                            ? "No está en las salidas marcadas"
+                            : excede(l)
+                              ? `Solo faltan ${formatoCantidad(pendienteMarcado.get(l.productoId)!)}`
+                              : Number(l.cantidad) < pendienteMarcado.get(l.productoId)!
+                                ? `Quedarán ${formatoCantidad(pendienteMarcado.get(l.productoId)! - Number(l.cantidad))} por facturar`
+                                : "Es todo lo que falta"}
+                        </span>
+                      )}
                     </label>
                     <label className={etiqueta}>
                       Precio c/u
@@ -440,7 +538,7 @@ function Contenido() {
                       onClick={() => setLineas((a) => a.filter((x) => x.clave !== l.clave))}
                       disabled={lineas.length === 1}
                       title="Quitar esta línea"
-                      className="rounded-md px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:invisible"
+                      className="mt-5 rounded-md px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:invisible"
                     >
                       Quitar
                     </button>
@@ -469,9 +567,36 @@ function Contenido() {
               <input value={observaciones} onChange={(e) => setObservaciones(e.target.value)} maxLength={300} placeholder="Ej. Pago en efectivo, crédito a 30 días" className={input} />
             </label>
 
+            {avisoSalidas && !salidaIds.length && !!pendientesCliente?.length && (
+              <div role="alert" className="flex flex-col gap-3 rounded-md border border-amber-300 bg-amber-50 p-4 text-sm text-amber-900 sm:col-span-2 lg:col-span-4">
+                <p>
+                  <strong>Este cliente tiene salidas por facturar y no marcaste ninguna.</strong>{" "}
+                  {otroNombre
+                    ? "Una factura a otro nombre tiene que ir ligada a la salida de quien compró."
+                    : "Si guardas así, lo de esta factura no se descuenta de ellas y seguirán pendientes igual que ahora."}
+                  {!propuestas && " Marca arriba las que cobra esta factura; lo escrito no coincide con lo que falta en ellas."}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {propuestas && (
+                    <button type="button" disabled={guardando} onClick={() => guardar(propuestas.map((s) => s.id))} className="rounded-md bg-stone-800 px-4 py-2 font-medium text-white hover:bg-stone-700 disabled:opacity-50">
+                      Descontar de {propuestas.map((s) => formatoSalida(s.numero)).join(", ")} y guardar
+                    </button>
+                  )}
+                  {!otroNombre && (
+                    <button type="button" disabled={guardando} onClick={() => guardar([])} className="rounded-md border border-amber-400 bg-white px-4 py-2 hover:bg-amber-100 disabled:opacity-50">
+                      Guardar sin descontar
+                    </button>
+                  )}
+                  <button type="button" onClick={() => setAvisoSalidas(false)} className="rounded-md px-4 py-2 hover:bg-amber-100">
+                    Volver
+                  </button>
+                </div>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={guardando}
+              disabled={guardando || nitMalo || (otroNombre && !pendientesCliente?.length) || lineas.some(excede) || (!!clienteId && !pendientesCliente)}
               className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50 sm:col-span-2 lg:col-span-4"
             >
               {guardando ? "Guardando…" : "Registrar factura"}
@@ -559,6 +684,7 @@ function Contenido() {
                       <td className="px-4 py-3">
                         <div className="font-medium">{f.cliente.nombre}</div>
                         <div className="text-xs text-stone-500">NIT {formatoNit(f.cliente.nit)}</div>
+                        {f.aNombreDe && <div className="mt-0.5 text-xs text-stone-600">A nombre de {f.aNombreDe} · NIT {formatoNit(f.aNombreNit ?? "")}</div>}
                       </td>
                       <td className="px-4 py-3">
                         <div className="font-medium">

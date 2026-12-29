@@ -8,6 +8,7 @@ import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js
 import { CreateFacturaDto } from './dto/create-factura.dto.js';
 import type { Factura } from './entities/factura.entity.js';
 import { FacturaPolicy } from './factura.policy.js';
+import { repartir } from './reparto.js';
 import { FacturasService, textoFactura } from './facturas.service.js';
 
 const usuario = { id: 'u1', rol: RolUsuario.CAJA } as Usuario;
@@ -203,13 +204,20 @@ describe('estadísticas del inicio', () => {
 describe('facturas ligadas a salidas', () => {
   // En cada caso la 1.ª consulta es la del mes cerrado (ninguno).
   const linea = [{ productoId: 'a', cantidad: 1, precioUnitario: 1 }];
-  const salida = (id: string, cliente = 'c1', numero = 10) => ({ id, numero, cliente_id: cliente, con_factura: true });
+  const salida = (id: string, cliente = 'c1', numero = 10) => ({ id, numero, fecha: `2026-12-${numero}`, cliente_id: cliente, con_factura: true });
 
-  it('guarda el enlace con las salidas del mismo cliente', async () => {
+  const deLinea = (s: string, cantidad: number, facturado = 0) => ({ salida_id: s, linea_id: `l-${s}`, producto_id: 'a', cantidad, facturado: String(facturado) });
+
+  it('guarda el enlace y reparte la cantidad, la salida más antigua primero', async () => {
     const { repo, service } = crear();
-    repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([salida('s1'), salida('s2', 'c1', 11)]).mockResolvedValueOnce([]);
-    await service.create({ ...base, lineas: linea, salidaIds: ['s1', 's2'] }, usuario);
-    const insertar = repo.manager.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO facturas_salidas'));
+    repo.manager.query
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([salida('s2', 'c1', 11), salida('s1')])
+      .mockResolvedValueOnce([deLinea('s2', 50), deLinea('s1', 250, 100)]);
+    await service.create({ ...base, lineas: [{ ...linea[0]!, cantidad: 160 }], salidaIds: ['s1', 's2'] }, usuario);
+    const cantidades = repo.manager.query.mock.calls.find((c) => String(c[0]).includes('INTO facturas_salidas_lineas'));
+    expect(cantidades?.[1]).toEqual(['f1', ['l-s1', 'l-s2'], [150, 10]]);
+    const insertar = repo.manager.query.mock.calls.find((c) => String(c[0]).includes('INSERT INTO facturas_salidas ('));
     expect(insertar?.[1]).toEqual(['f1', ['s1', 's2']]);
   });
 
@@ -225,8 +233,8 @@ describe('facturas ligadas a salidas', () => {
     ocupada.repo.manager.query
       .mockResolvedValueOnce([])
       .mockResolvedValueOnce([salida('s1', 'c1', 3)])
-      .mockResolvedValueOnce([{ salida_id: 's1', id: 'f9', serie: 'B', numero: '12' }]);
-    await expect(ocupada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/S-000003 ya está en la factura B-12/);
+      .mockResolvedValueOnce([deLinea('s1', 1, 1)]);
+    await expect(ocupada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/S-000003 ya está facturada completa/);
     expect(ocupada.repo.save).not.toHaveBeenCalled();
 
     const anulada = crear();
@@ -236,6 +244,37 @@ describe('facturas ligadas a salidas', () => {
     const borrada = crear();
     borrada.repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([]); // mes abierto; ninguna salida
     await expect(borrada.service.create({ ...base, lineas: linea, salidaIds: ['s1'] }, usuario)).rejects.toThrow(/ya no existe/);
+  });
+
+  it('no deja pasar de lo que falta, facturar otra materia prima ni marcar una salida de más', () => {
+    const f = (cantidad: number, productoId = 'a') => [{ productoId, nombre: 'Cemento UGC', cantidad }];
+    const s = (numero: number, cantidad: number, facturado = 0) => ({
+      id: `s${numero}`,
+      numero,
+      lineas: [{ salidaId: `s${numero}`, lineaId: `l${numero}`, productoId: 'a', cantidad, facturado }],
+    });
+    expect(repartir(f(100), [s(1, 250)])).toEqual({ reparto: [{ lineaId: 'l1', cantidad: 100 }] });
+    expect(repartir(f(150), [s(1, 250, 100)])).toEqual({ reparto: [{ lineaId: 'l1', cantidad: 150 }] });
+    expect(repartir(f(151), [s(1, 250, 100)])).toEqual({ error: expect.stringMatching(/solo faltan 150 .* lleva 151/) });
+    expect(repartir(f(1, 'b'), [s(1, 250)])).toEqual({ error: expect.stringMatching(/no tienen Cemento UGC/) });
+    expect(repartir(f(100), [s(1, 250), s(2, 2)])).toEqual({ error: expect.stringMatching(/S-000002: desmárcala/) });
+  });
+
+  it('a otro nombre: guarda nombre y NIT, sin cambiar quién compró', async () => {
+    const { repo, service } = crear();
+    repo.manager.query.mockResolvedValueOnce([]).mockResolvedValueOnce([salida('s1')]).mockResolvedValueOnce([deLinea('s1', 1)]);
+    await service.create({ ...base, lineas: linea, salidaIds: ['s1'], aNombreDe: ' Ana López ', aNombreNit: '123456-k' }, usuario);
+    expect(repo.save.mock.calls[0]![0]).toMatchObject({ aNombreDe: 'Ana López', aNombreNit: '123456K', cliente: { id: 'c1' } });
+  });
+
+  it('a otro nombre: exige nombre, NIT válido y la salida de quien compró', async () => {
+    const { repo, service } = crear();
+    const intento = (d: object) => service.create({ ...base, lineas: linea, salidaIds: ['s1'], ...d }, usuario);
+    await expect(intento({ aNombreNit: 'C/F' })).rejects.toThrow(/Ingresa el nombre/);
+    await expect(intento({ aNombreDe: 'Ana' })).rejects.toThrow(/Ingresa el NIT/);
+    await expect(intento({ aNombreDe: 'Ana', aNombreNit: 'abc' })).rejects.toThrow(/no es válido/);
+    await expect(intento({ aNombreDe: 'Ana', aNombreNit: 'C/F', salidaIds: [] })).rejects.toThrow(/marca la salida de quien compró/);
+    expect(repo.save).not.toHaveBeenCalled();
   });
 
   it('valida la lista de salidas en el DTO', async () => {

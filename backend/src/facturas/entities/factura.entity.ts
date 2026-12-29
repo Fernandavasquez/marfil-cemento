@@ -43,6 +43,14 @@ export class Factura {
   @JoinColumn({ name: 'cliente_id' })
   cliente: Cliente;
 
+  /** Nombre que lleva la factura si quien compró pidió que saliera a otro nombre; null: el del cliente. */
+  @Column({ name: 'a_nombre_de', type: 'varchar', length: 120, nullable: true })
+  aNombreDe: string | null;
+
+  /** NIT que lleva la factura cuando sale a otro nombre. */
+  @Column({ name: 'a_nombre_nit', type: 'varchar', length: 20, nullable: true })
+  aNombreNit: string | null;
+
   @OneToMany(() => FacturaLinea, (l) => l.factura, { eager: true, cascade: true })
   lineas: Relation<FacturaLinea>[];
 

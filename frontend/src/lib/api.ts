@@ -425,6 +425,8 @@ export interface LineaSalida {
   cantidad: number;
   precioUnitario: number;
   subtotal: number;
+  /** Unidades ya facturadas en facturas vigentes. */
+  facturado: number;
 }
 
 export type EstadoSalida = "vigente" | "anulada";
@@ -449,8 +451,8 @@ export interface Salida {
   precioEstimado: boolean;
   /** false: el cliente no quiso factura; se cobra la salida directamente. */
   conFactura: boolean;
-  /** Factura vigente que la cobra; null si no tiene. */
-  factura?: { id: string; serie: string; numero: string } | null;
+  /** Facturas vigentes que la cobran, completa o por partes. */
+  facturas: { id: string; serie: string; numero: string }[];
 }
 
 export interface NuevaSalida {
@@ -461,7 +463,7 @@ export interface NuevaSalida {
   observaciones?: string;
 }
 
-/** si: facturadas; no: por facturar; no-quiere: el cliente no quiso factura. */
+/** si: facturadas completas; no: les falta algo por facturar; no-quiere: el cliente no quiso factura. */
 export type FiltroFacturada = "si" | "no" | "no-quiere";
 
 export interface FiltroFechas {
@@ -549,7 +551,11 @@ export interface Factura {
   numero: string;
   /** AAAA-MM-DD */
   fecha: string;
+  /** Quien compró. */
   cliente: Cliente;
+  /** Otro nombre y NIT que lleva la factura, si lo pidió quien compró; null: los del cliente. */
+  aNombreDe: string | null;
+  aNombreNit: string | null;
   lineas: LineaFactura[];
   total: number;
   observaciones: string | null;
@@ -574,7 +580,9 @@ export interface NuevaFactura {
   clienteId: string;
   lineas: { productoId: string; cantidad: number; precioUnitario: number }[];
   observaciones?: string;
-  /** Salidas de bodega que cobra (del mismo cliente y aún sin factura). */
+  aNombreDe?: string;
+  aNombreNit?: string;
+  /** Salidas de bodega que cobra (del mismo cliente y con algo por facturar). */
   salidaIds?: string[];
 }
 

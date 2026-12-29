@@ -31,4 +31,7 @@ export class SalidaLinea {
   /** cantidad × precio, redondeado a centavos. Lo calcula el backend. */
   @Column({ type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: decimalTransformer })
   subtotal: number | null;
+
+  /** Unidades ya facturadas en facturas vigentes (no es columna: la agrega el servicio). */
+  facturado?: number;
 }

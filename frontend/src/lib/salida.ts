@@ -25,8 +25,24 @@ export function filasKardexSalida(s: Salida, movimientos: MovimientoInventario[]
   });
 }
 
-/** Factura que la cobra, o si falta facturarla o el cliente no quiso. */
-export const textoFacturaSalida = (s: Salida) => (s.factura ? formatoFactura(s.factura) : s.conFactura ? "Por facturar" : "No quiere factura");
+/** Unidades de una línea que faltan facturar. */
+export const pendienteLinea = (l: LineaSalida) => Math.max(l.cantidad - l.facturado, 0);
+
+/** Lo facturado y lo que falta de toda la salida, en unidades. */
+export function avanceFactura(s: Salida) {
+  const facturado = s.lineas.reduce((t, l) => t + l.facturado, 0);
+  const falta = s.lineas.reduce((t, l) => t + pendienteLinea(l), 0);
+  return { facturado, falta, total: unidades(s), parcial: s.facturas.length > 0 && falta > 0 };
+}
+
+/** Facturas que la cobran, cuánto falta, o si el cliente no quiso factura. */
+export function textoFacturaSalida(s: Salida): string {
+  if (!s.conFactura) return "No quiere factura";
+  if (!s.facturas.length) return "Por facturar";
+  const a = avanceFactura(s);
+  const numeros = s.facturas.map(formatoFactura).join(", ");
+  return a.parcial ? `${numeros} · facturado ${formatoCantidad(a.facturado)} de ${formatoCantidad(a.total)}, faltan ${formatoCantidad(a.falta)}` : numeros;
+}
 
 /** Se le da comprobante de venta a la salida vigente que no lleva factura. */
 export const llevaComprobante = (s: Salida) => s.estado === "vigente" && !s.conFactura;
@@ -44,7 +60,13 @@ export function datosSalida(s: Salida): [string, string][] {
   if (s.estado === "anulada") {
     datos.push(["Anulada", [s.anuladaEn && formatoFecha(s.anuladaEn), s.anuladaPor?.nombre].filter(Boolean).join(" · ")]);
     datos.push(["Motivo", s.motivoAnulacion ?? ""]);
-  } else datos.push(["Factura", textoFacturaSalida(s)]);
+  } else {
+    datos.push(["Factura", textoFacturaSalida(s)]);
+    // Con varias materias primas, el total no dice de cuál falta.
+    if (avanceFactura(s).parcial && s.lineas.length > 1) {
+      datos.push(["Falta facturar", s.lineas.filter((l) => pendienteLinea(l) > 0).map((l) => `${formatoCantidad(pendienteLinea(l))} de ${l.producto.nombre}`).join(", ")]);
+    }
+  }
   if (s.precioEstimado) datos.push(["Precios", "Se registró sin precio: se usa el precio de venta actual"]);
   if (s.observaciones) datos.push(["Observaciones", s.observaciones]);
   return datos;

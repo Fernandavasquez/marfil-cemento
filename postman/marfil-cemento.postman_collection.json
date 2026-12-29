@@ -1926,7 +1926,7 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('Responde 200', () => pm.response.to.have.status(200));",
-                  "pm.test('Ninguna tiene factura', () => pm.response.json().forEach((s) => pm.expect(s.factura).to.equal(null)));"
+                  "pm.test('A todas les falta algo por facturar', () => pm.response.json().forEach((s) => pm.expect(s.lineas.some((l) => l.facturado < l.cantidad)).to.equal(true)));"
                 ]
               }
             }

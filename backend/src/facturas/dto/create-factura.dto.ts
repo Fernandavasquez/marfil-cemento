@@ -65,7 +65,19 @@ export class CreateFacturaDto {
   @MaxLength(300)
   observaciones?: string;
 
-  /** Salidas de bodega que cobra esta factura (del mismo cliente y aún sin factura). */
+  /** Otro nombre para la factura, si lo pidió quien compró. Va con su NIT y con las salidas de esa compra. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  aNombreDe?: string;
+
+  /** NIT con o sin guion, CUI de 13 dígitos o C/F. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  aNombreNit?: string;
+
+  /** Salidas de bodega que cobra esta factura (del mismo cliente y con algo por facturar). */
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(MAX_SALIDAS_FACTURA, { message: `Máximo ${MAX_SALIDAS_FACTURA} salidas por factura` })

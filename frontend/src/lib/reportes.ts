@@ -19,7 +19,7 @@ import {
   type Unidad,
 } from "./api";
 import type { Reporte } from "./exportar";
-import { textoFacturaSalida } from "./salida";
+import { pendienteLinea, textoFacturaSalida } from "./salida";
 import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
 
 export const textoEstadoNota = (n: NotaEntrada) =>
@@ -227,6 +227,8 @@ export function reporteSalidas(
         { titulo: "Subtotal", valor: (f) => (vigente(f.salida) ? f.linea.subtotal : null), tipo: "dinero", ancho: 15, total: true },
         { titulo: "Cantidad anulada", valor: (f) => (vigente(f.salida) ? null : f.linea.cantidad), tipo: "numero", ancho: 16 },
         { titulo: "Factura", valor: (f) => (vigente(f.salida) ? textoFacturaSalida(f.salida) : ""), ancho: 18 },
+        { titulo: "Facturado", valor: (f) => (vigente(f.salida) && f.salida.conFactura ? f.linea.facturado : null), tipo: "numero", ancho: 11, total: true },
+        { titulo: "Falta facturar", valor: (f) => (vigente(f.salida) && f.salida.conFactura ? pendienteLinea(f.linea) : null), tipo: "numero", ancho: 14, total: true },
         { titulo: "Motivo de anulación", valor: (f) => f.salida.motivoAnulacion, ancho: 30 },
         { titulo: "Observaciones", valor: (f) => f.salida.observaciones, ancho: 30 },
         { titulo: "Registró", valor: (f) => f.salida.registradoPor.nombre, ancho: 18 },
@@ -300,6 +302,8 @@ export function reporteFacturas(
         { titulo: "Estado", valor: (f) => (vigente(f.factura) ? "Vigente" : "Anulada"), ancho: 10 },
         { titulo: "Cliente", valor: (f) => f.factura.cliente.nombre, ancho: 30 },
         { titulo: "NIT", valor: (f) => formatoNit(f.factura.cliente.nit), ancho: 14 },
+        { titulo: "Facturada a nombre de", valor: (f) => f.factura.aNombreDe ?? f.factura.cliente.nombre, ancho: 30 },
+        { titulo: "NIT de la factura", valor: (f) => formatoNit(f.factura.aNombreNit ?? f.factura.cliente.nit), ancho: 16 },
         { titulo: "Código", valor: (f) => f.linea.producto.codigo, ancho: 10 },
         { titulo: "Materia prima", valor: (f) => f.linea.producto.nombre, ancho: 28 },
         { titulo: "Cantidad", valor: (f) => (vigente(f.factura) ? f.linea.cantidad : null), tipo: "numero", ancho: 10, total: true },
@@ -316,7 +320,7 @@ export function reporteFacturas(
       filas: facturas,
       columnas: [
         { titulo: "Factura", valor: (f) => `${formatoFactura(f)}\n${formatoDia(f.fecha)}${vigente(f) ? "" : "\nANULADA"}` },
-        { titulo: "Cliente", valor: (f) => `${f.cliente.nombre}\nNIT ${formatoNit(f.cliente.nit)}` },
+        { titulo: "Cliente", valor: (f) => `${f.cliente.nombre}\nNIT ${formatoNit(f.cliente.nit)}${f.aNombreDe ? `\nA nombre de ${f.aNombreDe}, NIT ${formatoNit(f.aNombreNit ?? "")}` : ""}` },
         {
           titulo: "Materia prima",
           valor: (f) =>

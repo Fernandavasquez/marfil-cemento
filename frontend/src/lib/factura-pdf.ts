@@ -41,12 +41,7 @@ export async function descargarFacturaPdf(f: Factura) {
 
   // Datos del cliente en un recuadro.
   let y = margen + 76;
-  const filasCliente: [string, string][] = [
-    ["Cliente", f.cliente.nombre],
-    ["NIT", formatoNit(f.cliente.nit)],
-    ...(f.cliente.direccion ? ([["Dirección", f.cliente.direccion]] as [string, string][]) : []),
-    ...(f.cliente.telefono ? ([["Teléfono", f.cliente.telefono]] as [string, string][]) : []),
-  ];
+  const filasCliente = datosClienteFactura(f);
   const altoCliente = 14 + filasCliente.length * 14;
   doc.setDrawColor(200);
   doc.roundedRect(margen, y, ancho - margen * 2, altoCliente, 4, 4);
@@ -54,7 +49,7 @@ export async function descargarFacturaPdf(f: Factura) {
     doc.setFont("helvetica", "bold");
     doc.text(`${k}:`, margen + 10, y + 16 + i * 14);
     doc.setFont("helvetica", "normal");
-    doc.text(v, margen + 70, y + 16 + i * 14);
+    doc.text(v, margen + 80, y + 16 + i * 14);
   });
   y += altoCliente + 14;
 
@@ -106,16 +101,29 @@ export async function descargarFacturaPdf(f: Factura) {
   doc.save(`factura-${formatoFactura(f)}.pdf`);
 }
 
+/** A nombre de quién sale la factura; si es otro, también quién compró. La usan la vista, el PDF y el Excel. */
+export function datosClienteFactura(f: Factura): [string, string][] {
+  const nit = formatoNit(f.cliente.nit);
+  if (f.aNombreDe) {
+    return [
+      ["A nombre de", f.aNombreDe],
+      ["NIT", formatoNit(f.aNombreNit ?? "")],
+      ["Compró", `${f.cliente.nombre} · NIT ${nit}`],
+    ];
+  }
+  const datos: [string, string][] = [["Cliente", f.cliente.nombre], ["NIT", nit]];
+  if (f.cliente.direccion) datos.push(["Dirección", f.cliente.direccion]);
+  if (f.cliente.telefono) datos.push(["Teléfono", f.cliente.telefono]);
+  return datos;
+}
+
 /** Datos de la factura para el encabezado del Excel. */
 function datosFactura(f: Factura): [string, string][] {
   const datos: [string, string][] = [
     ["Factura", f.serie ? `Serie ${f.serie} · N.º ${f.numero}` : `N.º ${f.numero}`],
     ["Fecha", formatoDia(f.fecha)],
-    ["Cliente", f.cliente.nombre],
-    ["NIT", formatoNit(f.cliente.nit)],
+    ...datosClienteFactura(f),
   ];
-  if (f.cliente.direccion) datos.push(["Dirección", f.cliente.direccion]);
-  if (f.cliente.telefono) datos.push(["Teléfono", f.cliente.telefono]);
   datos.push(["Estado", f.estado === "anulada" ? `ANULADA · ${f.motivoAnulacion ?? ""}` : "Vigente"]);
   if (f.observaciones) datos.push(["Observaciones", f.observaciones]);
   datos.push(["Total en letras", quetzalesEnLetras(f.total)]);

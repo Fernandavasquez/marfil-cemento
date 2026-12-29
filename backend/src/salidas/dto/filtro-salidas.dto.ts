@@ -15,7 +15,7 @@ export class FiltroSalidasDto {
   hasta?: string;
 
   /**
-   * si: solo las que ya están en una factura vigente; no: solo las que faltan facturar;
+   * si: solo las facturadas completas; no: solo las que les falta algo por facturar;
    * no-quiere: las que el cliente pidió sin factura. Las dos últimas, sin las anuladas.
    */
   @IsOptional()

@@ -1,11 +1,11 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { cobrosApi, type Cobro, type Factura } from "@/lib/api";
 import { textoForma } from "@/lib/cobros";
 import { EMPRESA } from "@/lib/empresa";
-import { descargarFacturaExcel, descargarFacturaPdf } from "@/lib/factura-pdf";
-import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "@/lib/formato";
+import { datosClienteFactura, descargarFacturaExcel, descargarFacturaPdf } from "@/lib/factura-pdf";
+import { formatoCantidad, formatoDia, formatoFactura, formatoPrecio, formatoQuetzales, formatoSalida } from "@/lib/formato";
 import { quetzalesEnLetras } from "@/lib/numero-letras";
 import { LogoEmpresa } from "./logo-empresa";
 
@@ -117,22 +117,12 @@ export function FacturaVista({
         </header>
 
         <dl className="my-5 grid grid-cols-[6rem_1fr] gap-x-3 gap-y-1 rounded-md border border-stone-200 p-4 text-sm">
-          <dt className="font-semibold">Cliente</dt>
-          <dd>{f.cliente.nombre}</dd>
-          <dt className="font-semibold">NIT</dt>
-          <dd className="font-mono">{formatoNit(f.cliente.nit)}</dd>
-          {f.cliente.direccion && (
-            <>
-              <dt className="font-semibold">Dirección</dt>
-              <dd>{f.cliente.direccion}</dd>
-            </>
-          )}
-          {f.cliente.telefono && (
-            <>
-              <dt className="font-semibold">Teléfono</dt>
-              <dd>{f.cliente.telefono}</dd>
-            </>
-          )}
+          {datosClienteFactura(f).map(([k, v]) => (
+            <Fragment key={k}>
+              <dt className="font-semibold">{k}</dt>
+              <dd className={k === "NIT" ? "font-mono" : ""}>{v}</dd>
+            </Fragment>
+          ))}
         </dl>
 
         <table className="w-full border-collapse text-sm">

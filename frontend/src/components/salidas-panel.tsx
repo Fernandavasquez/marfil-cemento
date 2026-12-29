@@ -15,7 +15,7 @@ import {
 } from "@/lib/api";
 import { formatoCantidad, formatoDia, formatoFactura, formatoNit, formatoQuetzales, formatoSalida, hoyLocal } from "@/lib/formato";
 import { reporteSalidas } from "@/lib/reportes";
-import { descargarComprobantePdf, llevaComprobante } from "@/lib/salida";
+import { avanceFactura, descargarComprobantePdf, llevaComprobante } from "@/lib/salida";
 import { AnularSalidaDialogo } from "./anular-salida-dialogo";
 import { CampoDinero } from "./campo-dinero";
 import { ComboBuscar } from "./combo-buscar";
@@ -488,9 +488,9 @@ function SalidasPanelContenido() {
               salida={viendo}
               onCerrar={() => setViendoId(null)}
               acciones={
-                viendo.estado === "vigente" && (puedeAnular || (puedeCambiarFactura && !viendo.factura)) ? (
+                viendo.estado === "vigente" && (puedeAnular || (puedeCambiarFactura && !viendo.facturas.length)) ? (
                   <>
-                    {puedeCambiarFactura && !viendo.factura && (
+                    {puedeCambiarFactura && !viendo.facturas.length && (
                       <button type="button" onClick={() => cambiarFactura(viendo)} className="text-xs text-stone-700 underline hover:text-stone-900">
                         {viendo.conFactura ? "Cambiar a sin factura" : "Cambiar a con factura"}
                       </button>
@@ -545,9 +545,16 @@ function SalidasPanelContenido() {
                           <span className="mt-1 inline-block rounded-full bg-stone-200 px-2 py-0.5 text-[11px] font-medium text-stone-600" title={s.motivoAnulacion ?? undefined}>
                             Anulada
                           </span>
-                        ) : s.factura ? (
-                          <span className="mt-1 inline-block rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800" title="Factura que cobra esta salida">
-                            Factura {formatoFactura(s.factura)}
+                        ) : avanceFactura(s).parcial ? (
+                          <>
+                            <span className="mt-1 inline-block rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-medium text-amber-800" title={`Factura ${s.facturas.map(formatoFactura).join(", ")}`}>
+                              Facturado {formatoCantidad(avanceFactura(s).facturado)} de {formatoCantidad(avanceFactura(s).total)}
+                            </span>
+                            <div className="mt-0.5 text-[11px] text-amber-800">Faltan {formatoCantidad(avanceFactura(s).falta)}</div>
+                          </>
+                        ) : s.facturas.length ? (
+                          <span className="mt-1 inline-block rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800" title="Facturas que cobran esta salida">
+                            Factura {s.facturas.map(formatoFactura).join(", ")}
                           </span>
                         ) : !s.conFactura ? (
                           <span className="mt-1 inline-block rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">No quiere factura</span>

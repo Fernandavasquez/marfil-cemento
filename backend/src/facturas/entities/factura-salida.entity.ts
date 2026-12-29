@@ -3,9 +3,9 @@ import { Salida } from '../../salidas/entities/salida.entity.js';
 import { Factura } from './factura.entity.js';
 
 /**
- * Qué salidas de bodega cobra cada factura. Una salida solo puede estar en una factura
- * vigente a la vez; si la factura se anula, el enlace queda como historia y la salida
- * vuelve a estar "sin factura".
+ * Qué salidas de bodega cobra cada factura. Una salida se puede facturar por partes, en varias
+ * facturas (las cantidades van en FacturaSalidaLinea); si una factura se anula, el enlace queda
+ * como historia y lo que cobraba vuelve a estar "por facturar".
  */
 @Entity('facturas_salidas')
 @Index('IDX_facturas_salidas_salida', ['salidaId'])

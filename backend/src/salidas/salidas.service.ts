@@ -5,7 +5,7 @@ import { ClientesService } from '../clientes/clientes.service.js';
 import { calcularSubtotal, calcularTotal, quetzales } from '../common/dinero.js';
 import { validarFecha } from '../common/fechas.js';
 import { exigirMesAbierto } from '../common/cierres.js';
-import { facturasDeSalidas, textoSalida } from '../common/salidas-facturadas.js';
+import { facturasDeSalidas, lineasFacturadas, textoSalida } from '../common/salidas-facturadas.js';
 import { TipoMovimiento } from '../inventario/entities/movimiento-inventario.entity.js';
 import { InventarioService } from '../inventario/inventario.service.js';
 import type { Producto } from '../productos/entities/producto.entity.js';
@@ -88,7 +88,7 @@ export class SalidasService {
     return this.findOne(id);
   }
 
-  /** Salidas más recientes primero, cada una con su factura vigente (o null). */
+  /** Salidas más recientes primero, cada una con sus facturas vigentes y lo ya facturado de cada línea. */
   async findAll(filtro: FiltroSalidasDto = {}): Promise<Salida[]> {
     const where: FindOptionsWhere<Salida> = {};
     if (filtro.clienteId) where.cliente = { id: filtro.clienteId };
@@ -102,22 +102,29 @@ export class SalidasService {
         order: { fecha: 'DESC', numero: 'DESC', lineas: { orden: 'ASC' } },
       }),
     );
-    if (filtro.facturada === 'si') return salidas.filter((s) => s.factura);
-    if (filtro.facturada === 'no') return salidas.filter((s) => s.conFactura && !s.factura && s.estado === EstadoSalida.VIGENTE);
+    const falta = (s: Salida) => s.lineas.some((l) => (l.facturado ?? 0) < l.cantidad);
+    if (filtro.facturada === 'si') return salidas.filter((s) => s.facturas?.length && !falta(s));
+    if (filtro.facturada === 'no') return salidas.filter((s) => s.conFactura && falta(s) && s.estado === EstadoSalida.VIGENTE);
     if (filtro.facturada === 'no-quiere') return salidas.filter((s) => !s.conFactura && s.estado === EstadoSalida.VIGENTE);
     return salidas;
   }
 
   /**
-   * Agrega a cada salida la factura vigente que la cobra y su total. Las que se registraron
+   * Agrega a cada salida las facturas vigentes que la cobran, lo facturado por línea y su total. Las que se registraron
    * antes de guardar precios se calculan con el precio de venta actual y lo indican.
    */
   private async completar(salidas: Salida[]): Promise<Salida[]> {
-    const facturas = await facturasDeSalidas(this.salidasRepo.manager, salidas.map((s) => s.id));
+    const ids = salidas.map((s) => s.id);
+    const [facturas, lineas] = await Promise.all([
+      facturasDeSalidas(this.salidasRepo.manager, ids),
+      lineasFacturadas(this.salidasRepo.manager, ids),
+    ]);
+    const facturado = new Map(lineas.map((l) => [l.lineaId, l.facturado]));
     for (const s of salidas) {
-      s.factura = facturas.get(s.id) ?? null;
+      s.facturas = facturas.get(s.id) ?? [];
       s.precioEstimado = s.lineas.some((l) => l.precioUnitario === null);
       for (const l of s.lineas) {
+        l.facturado = facturado.get(l.id) ?? 0;
         l.precioUnitario ??= l.producto.precioVenta;
         l.subtotal ??= calcularSubtotal(l.cantidad, l.precioUnitario);
       }
@@ -145,7 +152,7 @@ export class SalidasService {
       throw new ConflictException(`La salida ${textoSalida(salida.numero)} ${anulada}`);
     }
     await exigirMesAbierto(manager, salida.fecha, cerrado);
-    const factura = (await facturasDeSalidas(manager, [id])).get(id);
+    const factura = (await facturasDeSalidas(manager, [id])).get(id)?.[0];
     if (factura) {
       const numero = factura.serie ? `${factura.serie}-${factura.numero}` : factura.numero;
       throw new ConflictException(`La salida ${textoSalida(salida.numero)} ya está en la factura ${numero}: anula primero la factura`);

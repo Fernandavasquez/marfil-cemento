@@ -67,8 +67,8 @@ export class Salida {
   /** true si se registró sin precio y el total se calcula con el precio de venta actual. */
   precioEstimado?: boolean;
 
-  /** Factura vigente que la cobra (no es columna: la agrega el servicio). */
-  factura?: { id: string; serie: string; numero: string } | null;
+  /** Facturas vigentes que la cobran, completa o por partes (no es columna: las agrega el servicio). */
+  facturas?: { id: string; serie: string; numero: string }[];
 
   @ManyToOne(() => Usuario, { nullable: false, eager: true, onDelete: 'RESTRICT' })
   @JoinColumn({ name: 'registrado_por_id' })

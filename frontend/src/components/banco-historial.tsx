@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState, type ReactNode } from "react";
 import { bancosApi, textoMovimientoBanco, type Banco, type HistorialBanco, type MovimientoBanco, type TipoMovimientoManual } from "@/lib/api";
 import { formatoDia, formatoFecha, formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { reporteHistorialBanco } from "@/lib/reportes";
+import { diasDelBanco, exportarResumenExcel, exportarResumenPdf, textoResumen, type DiaBanco } from "@/lib/resumen-banco";
 import { CampoDinero } from "./campo-dinero";
 import { ExportarBoton } from "./exportar-boton";
 
@@ -44,6 +45,7 @@ export function BancoHistorial({
   const [datos, setDatos] = useState<HistorialBanco | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
+  const [vista, setVista] = useState<"dias" | "movimientos">("dias");
   const [dialogo, setDialogo] = useState<"movimiento" | null>(null);
   const [anulando, setAnulando] = useState<MovimientoBanco | null>(null);
 
@@ -73,6 +75,8 @@ export function BancoHistorial({
 
   const saldo = datos ? datos.banco.saldo : banco.saldo;
   const filas = datos ? [...datos.movimientos].reverse() : [];
+  const dias = datos ? diasDelBanco(datos) : [];
+  const textoFiltros = [desde && `Desde: ${formatoDia(desde)}`, hasta && `Hasta: ${formatoDia(hasta)}`].filter(Boolean) as string[];
 
   const vigentes = filas.filter((m) => !m.anulado && m.tipo !== "saldo" && m.saldo !== null && m.cambio !== null);
   const sumarCambios = (signo: 1 | -1) => vigentes.reduce((c, m) => c + (m.cambio! * signo > 0 ? Math.round(m.cambio! * 100) : 0), 0) / 100;
@@ -93,6 +97,8 @@ export function BancoHistorial({
     <div className="min-w-0">
       <div className={`font-medium ${m.anulado ? "line-through" : ""}`}>{textoMovimientoBanco(m)}</div>
       {m.detalle && <div className="text-xs break-words text-stone-500">{m.detalle}</div>}
+      {!!m.interes && <div className="text-xs text-stone-500">Incluye {formatoQuetzales(m.interes)} de interés</div>}
+      {m.referencia && <div className="text-xs break-all text-stone-500">N.º {m.referencia}</div>}
       {m.anulado && <div className="text-xs text-red-600">Anulado{m.motivoAnulacion ? `: ${m.motivoAnulacion}` : ""}</div>}
       <div className="text-xs text-stone-500">
         {m.usuario ? `${m.usuario} · ` : ""}
@@ -139,6 +145,13 @@ export function BancoHistorial({
 
       <div className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
         <div className="flex flex-wrap items-end gap-3 border-b border-stone-200 p-4">
+          <div role="group" aria-label="Cómo se muestra" className="flex rounded-md bg-stone-100 p-1 max-sm:w-full">
+            {(["dias", "movimientos"] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={vista === v} onClick={() => setVista(v)} className={`rounded px-3 py-1.5 text-sm max-sm:flex-1 ${vista === v ? "bg-white font-medium text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"}`}>
+                {v === "dias" ? "Por día" : "Por movimiento"}
+              </button>
+            ))}
+          </div>
           <label className={`${etiqueta} max-sm:w-[calc(50%-0.375rem)]`}>
             Desde
             <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} className={input} />
@@ -160,10 +173,11 @@ export function BancoHistorial({
             </button>
           )}
           <div className="ml-auto">
-            <ExportarBoton
-              cantidad={filas.length}
-              reporte={() => reporteHistorialBanco(datos!, [desde && `Desde: ${formatoDia(desde)}`, hasta && `Hasta: ${formatoDia(hasta)}`].filter(Boolean) as string[])}
-            />
+            {vista === "dias" ? (
+              <ExportarBoton key="dias" cantidad={dias.length} acciones={{ excel: () => exportarResumenExcel(datos!, textoFiltros), pdf: () => exportarResumenPdf(datos!, textoFiltros) }} />
+            ) : (
+              <ExportarBoton key="movimientos" cantidad={filas.length} reporte={() => reporteHistorialBanco(datos!, textoFiltros)} />
+            )}
           </div>
         </div>
 
@@ -171,6 +185,12 @@ export function BancoHistorial({
 
         {vacio ? (
           <p className="px-4 py-8 text-center text-sm text-stone-500">{vacio}</p>
+        ) : vista === "dias" ? (
+          dias.length ? (
+            [...dias].reverse().map((d) => <Dia key={d.fecha} dia={d} accion={botonAnular} />)
+          ) : (
+            <p className="px-4 py-8 text-center text-sm text-stone-500">En estas fechas solo hay movimientos anulados.</p>
+          )
         ) : (
           <>
             <table className="hidden w-full text-left text-sm md:table">
@@ -234,6 +254,72 @@ export function BancoHistorial({
   );
 }
 
+/** Un día de la cuenta: con cuánto empezó, lo que entró, lo que salió y con cuánto cerró. */
+function Dia({ dia, accion }: { dia: DiaBanco; accion: (m: MovimientoBanco) => ReactNode }) {
+  const q = (v: number | null) => (v === null ? "Sin anotar" : formatoQuetzales(v));
+  const grupos = [
+    { titulo: "Entró", total: dia.entro, filas: dia.entradas, color: "text-green-700" },
+    { titulo: "Salió", total: dia.salio, filas: dia.salidas, color: "text-orange-700" },
+  ];
+  return (
+    <section aria-label={formatoDia(dia.fecha)} className="border-b border-stone-200 text-sm last:border-0">
+      <div className="flex flex-wrap items-baseline justify-between gap-x-3 bg-stone-50 px-4 py-2.5">
+        <h3 className="font-semibold">{formatoDia(dia.fecha)}</h3>
+        <p className="text-stone-600">
+          Saldo inicial <span className="ml-1 font-medium text-stone-900 tabular-nums">{q(dia.inicial)}</span>
+        </p>
+      </div>
+      <ul className="divide-y divide-stone-100">
+        {dia.saldos.map((m) => (
+          <li key={m.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+            <div>
+              <div className="font-medium">Saldo anotado</div>
+              {m.detalle && <div className="text-xs text-stone-500">{m.detalle}</div>}
+              {accion(m)}
+            </div>
+            <span className="font-medium whitespace-nowrap tabular-nums">{formatoQuetzales(m.monto)}</span>
+          </li>
+        ))}
+        {grupos.map((g) =>
+          g.filas.map((m) => (
+            <li key={m.id} className="flex items-start justify-between gap-3 px-4 py-2.5">
+              <div className="min-w-0">
+                <div className={`font-medium break-words ${g.color}`}>{textoResumen(m)}</div>
+                <div className="flex flex-wrap gap-x-3 text-xs text-stone-500">
+                  {m.referencia && <span className="break-all">N.º {m.referencia}</span>}
+                  {m.saldo === null && <span>Antes de anotar el saldo: no cuenta</span>}
+                  {accion(m)}
+                </div>
+              </div>
+              <div className={`shrink-0 text-right whitespace-nowrap tabular-nums ${g.color}`}>
+                <div className="font-medium">{formatoQuetzales(restar(m.monto, m.interes ?? 0))}</div>
+                {!!m.interes && <div className="text-xs">Interés {formatoQuetzales(m.interes)}</div>}
+              </div>
+            </li>
+          )),
+        )}
+      </ul>
+      <dl className="flex flex-wrap items-baseline justify-end gap-x-6 gap-y-1 bg-green-50 px-4 py-2.5">
+        {grupos.map(
+          (g) =>
+            g.total > 0 && (
+              <div key={g.titulo} className="flex gap-2">
+                <dt className="text-stone-600">{g.titulo}</dt>
+                <dd className={`font-medium tabular-nums ${g.color}`}>{formatoQuetzales(g.total)}</dd>
+              </div>
+            ),
+        )}
+        <div className="flex gap-2">
+          <dt className="font-semibold">Subtotal</dt>
+          <dd className={`font-semibold tabular-nums ${dia.cierre !== null && dia.cierre < 0 ? "text-red-700" : ""}`}>{q(dia.cierre)}</dd>
+        </div>
+      </dl>
+    </section>
+  );
+}
+
+const restar = (a: number, b: number) => (Math.round(a * 100) - Math.round(b * 100)) / 100;
+
 function Dialogo({ titulo, onCerrar, children }: { titulo: string; onCerrar: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
@@ -279,8 +365,21 @@ export function MovimientoDialogo({ banco, saldo, esSaldo, onCerrar, onGuardado 
   const [fecha, setFecha] = useState(hoyLocal);
   const [monto, setMonto] = useState("");
   const [concepto, setConcepto] = useState("");
+  const [documento, setDocumento] = useState("");
+  /** Lo ya anotado en la cuenta, para proponer los nombres que se repiten. */
+  const [anteriores, setAnteriores] = useState<MovimientoBanco[]>([]);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (esSaldo) return;
+    // Solo son sugerencias: si no se pueden leer, se escribe a mano.
+    bancosApi
+      .historial(banco.id, {})
+      .then((h) => setAnteriores(h.movimientos))
+      .catch(() => {});
+  }, [banco.id, esSaldo]);
+  const sugerencias = [...new Set(anteriores.filter((m) => m.tipo === tipo && !m.anulado && m.detalle).map((m) => m.detalle!))].sort();
 
   const valor = Number(monto);
   const titulo = esSaldo ? (saldo === null ? "Poner el saldo" : "Corregir el saldo") : "Depósito o retiro";
@@ -290,7 +389,7 @@ export function MovimientoDialogo({ banco, saldo, esSaldo, onCerrar, onGuardado 
     setGuardando(true);
     setError(null);
     try {
-      await bancosApi.registrarMovimiento(banco.id, { tipo, fecha, monto: valor, concepto: concepto.trim() || undefined });
+      await bancosApi.registrarMovimiento(banco.id, { tipo, fecha, monto: valor, concepto: concepto.trim() || undefined, documento: (!esSaldo && documento.trim()) || undefined });
       onGuardado();
     } catch (err) {
       setError(err instanceof Error ? err.message : "No se pudo guardar");
@@ -331,9 +430,20 @@ export function MovimientoDialogo({ banco, saldo, esSaldo, onCerrar, onGuardado 
             <CampoDinero required data-foco value={monto} onChange={setMonto} className={input} />
           </label>
           <label className={`${etiqueta} sm:col-span-2`}>
-            {esSaldo ? "Observaciones (opcional)" : "De qué es"}
-            <input required={!esSaldo} maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)} placeholder={esSaldo ? "Ej. Según el estado de cuenta" : tipo === "deposito" ? "Ej. Efectivo de las ventas" : "Ej. Comisión del banco"} className={input} />
+            {esSaldo ? "Observaciones (opcional)" : tipo === "deposito" ? "Quién depositó o de qué es" : "A quién se pagó o de qué es"}
+            <input list="conceptos-banco" autoComplete="off" required={!esSaldo} maxLength={200} value={concepto} onChange={(e) => setConcepto(e.target.value)} placeholder={esSaldo ? "Ej. Según el estado de cuenta" : tipo === "deposito" ? "Ej. Antonio" : "Ej. Pago de Hierro"} className={input} />
+            <datalist id="conceptos-banco">
+              {sugerencias.map((s) => (
+                <option key={s} value={s} />
+              ))}
+            </datalist>
           </label>
+          {!esSaldo && (
+            <label className={`${etiqueta} sm:col-span-2`}>
+              N.º de documento (opcional)
+              <input maxLength={60} value={documento} onChange={(e) => setDocumento(e.target.value)} placeholder="Boleta, cheque o transferencia" className={input} />
+            </label>
+          )}
         </div>
         <p className="text-xs text-stone-500">
           {esSaldo

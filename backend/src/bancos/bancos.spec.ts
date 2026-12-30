@@ -38,7 +38,7 @@ describe('armarLibro', () => {
   let hora = 0;
   const fila = (tipo: FilaLibro['tipo'], fecha: string, monto: number, extra: Partial<FilaLibro> = {}): FilaLibro => ({
     id: `m-${++hora}`, bancoId: 'b', tipo, fecha, creadoEn: new Date(hora * 1000), monto,
-    documento: null, detalle: null, usuario: null, anulado: false, motivoAnulacion: null, ...extra,
+    documento: null, detalle: null, referencia: null, interes: null, usuario: null, anulado: false, motivoAnulacion: null, ...extra,
   });
   const resumen = (filas: FilaLibro[]) => armarLibro(filas).map((m) => [m.tipo, m.cambio, m.saldo]);
 

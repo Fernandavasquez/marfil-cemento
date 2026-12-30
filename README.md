@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Al elegir el banco se propone su número de cuenta. El total de un pedido por nota de crédito se resta del saldo del banco al registrarlo; el de **abasto**, hasta que se paga su factura en **Pagos de abasto** (vence a los días de gracia de la fecha de la factura: 15 por omisión). Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturas de compra** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
+Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Al elegir el banco se propone su número de cuenta. El total de un pedido por nota de crédito se resta del saldo del banco al registrarlo; el de **abasto**, hasta que se paga su factura en **Pagos de abasto** (vence a los días de gracia de la fecha de la factura: 15 por omisión; pasado el vencimiento se propone un interés del 9% anual por día de atraso, que se puede corregir). El historial de cada banco se ve por día, con saldo inicial, lo que entró, lo que salió y subtotal. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturas de compra** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** anotando **piloto, placa y destino** (los tres son obligatorios; también se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
@@ -102,7 +102,7 @@ Los montos están en quetzales (GTQ).
 | GET    | `/api/bancos`         | Listar bancos con su número de cuenta y su saldo (admin, secretaria, caja) |
 | POST   | `/api/bancos`         | Agregar banco: nombre y número de cuenta (admin, secretaria) |
 | GET    | `/api/bancos/:id/movimientos?desde=&hasta=` | Historial de cambios del saldo: pedidos pagados, cobros que entraron y lo anotado a mano (admin, secretaria, caja) |
-| POST   | `/api/bancos/:id/movimientos` | Anotar el `saldo` de la cuenta, un `deposito` o un `retiro` (admin, secretaria) |
+| POST   | `/api/bancos/:id/movimientos` | Anotar el `saldo` de la cuenta, un `deposito` o un `retiro`, con su `documento` opcional (admin, secretaria) |
 | POST   | `/api/bancos/:id/movimientos/:movimientoId/anular` | Anular lo anotado a mano, con su motivo (admin) |
 | PATCH  | `/api/bancos/:id`     | Editar nombre o cuenta, o activar/desactivar (admin, secretaria) |
 | DELETE | `/api/bancos/:id`     | Eliminar banco (admin) |

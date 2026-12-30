@@ -409,6 +409,10 @@ export interface MovimientoBanco {
   /** Número de pedido, factura o salida. */
   documento: string | null;
   detalle: string | null;
+  /** Número de boleta, cheque o transferencia. */
+  referencia: string | null;
+  /** La parte del monto que es interés (abasto). */
+  interes: number | null;
   usuario: string | null;
   anulado: boolean;
   motivoAnulacion: string | null;
@@ -455,7 +459,7 @@ export const bancosApi = {
     const params = new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][]).toString();
     return request<HistorialBanco>(`/bancos/${id}/movimientos${params ? `?${params}` : ""}`);
   },
-  registrarMovimiento: (id: string, data: { tipo: TipoMovimientoManual; fecha: string; monto: number; concepto?: string }) =>
+  registrarMovimiento: (id: string, data: { tipo: TipoMovimientoManual; fecha: string; monto: number; concepto?: string; documento?: string }) =>
     request<{ id: string }>(`/bancos/${id}/movimientos`, {
       method: "POST",
       body: JSON.stringify(data),

@@ -2,7 +2,7 @@
 
 import { FormEvent, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { bancosApi, notasEntradaApi, type Banco, type NotaEntrada } from "@/lib/api";
-import { DIAS_AVISO, diasRestantes, porVencimiento, textoProductos, textoRestantes, vencimientoAbasto } from "@/lib/abasto";
+import { DIAS_AVISO, diasAtraso, diasRestantes, INTERES_ANUAL, interesAbasto, porVencimiento, textoProductos, textoRestantes, vencimientoAbasto } from "@/lib/abasto";
 import { formatoDia, formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { reporteAbasto } from "@/lib/reportes";
 import { CampoDinero } from "./campo-dinero";
@@ -97,6 +97,7 @@ export function PagosAbastoPanel() {
         <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
           <div className={`h-full rounded-full ${d < 0 ? "bg-red-500" : d <= DIAS_AVISO ? "bg-amber-500" : "bg-green-600"}`} style={{ width: `${usado}%` }} />
         </div>
+        {d < 0 && <div className="mt-1.5 text-xs text-red-700">Interés a hoy: {formatoQuetzales(interesAbasto(n.total, -d))}</div>}
         <div className="mt-1.5 text-xs text-stone-500">
           {d < 0 ? "Venció" : "Vence"} el {formatoDia(vencimientoAbasto(n)!)} · {n.diasGracia} días
           {puedePagar && (
@@ -304,7 +305,8 @@ interface PropsDialogo {
 function PagarDialogo({ nota, onCerrar, onGuardado }: PropsDialogo) {
   const [fecha, setFecha] = useState(hoyLocal);
   const [bancoId, setBancoId] = useState(nota.bancoId ?? "");
-  const [interes, setInteres] = useState("");
+  /** Lo que se escribió a mano; null mientras se usa el calculado. */
+  const [escrito, setEscrito] = useState<string | null>(null);
   const [referencia, setReferencia] = useState("");
   const [bancos, setBancos] = useState<Banco[]>([]);
   const [errorBancos, setErrorBancos] = useState<string | null>(null);
@@ -316,11 +318,13 @@ function PagarDialogo({ nota, onCerrar, onGuardado }: PropsDialogo) {
       .catch((e: Error) => setErrorBancos(e.message));
   }, []);
 
+  const atraso = diasAtraso(nota, fecha);
+  const calculado = interesAbasto(nota.total, atraso);
+  const interes = escrito ?? (calculado ? calculado.toFixed(2) : "");
   const total = sumar([nota.total, Number(interes) || 0]);
   const banco = bancos.find((b) => b.id === bancoId);
   const queda = banco && banco.saldo !== null ? sumar([banco.saldo, -total]) : null;
   const vence = vencimientoAbasto(nota);
-  const tarde = vence !== null && fecha > vence;
 
   return (
     <Formulario
@@ -352,8 +356,8 @@ function PagarDialogo({ nota, onCerrar, onGuardado }: PropsDialogo) {
           </select>
         </label>
         <label className={etiqueta}>
-          Interés (si cobraron)
-          <CampoDinero value={interes} onChange={setInteres} placeholder="0.00" className={input} />
+          Interés (puedes corregirlo)
+          <CampoDinero value={interes} onChange={setEscrito} placeholder="0.00" className={input} />
         </label>
         <label className={etiqueta}>
           N.º de boleta o transferencia (opcional)
@@ -361,7 +365,16 @@ function PagarDialogo({ nota, onCerrar, onGuardado }: PropsDialogo) {
         </label>
       </div>
       {errorBancos && <p role="alert" className="text-sm text-red-700">{errorBancos}</p>}
-      {tarde && <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">Se paga después del vencimiento: revisa si cobraron interés.</p>}
+      {atraso > 0 && (
+        <p className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+          {atraso} día{atraso === 1 ? "" : "s"} de atraso al {INTERES_ANUAL}% anual: {formatoQuetzales(calculado)} de interés.
+          {Number(interes) !== calculado && (
+            <button type="button" onClick={() => setEscrito(null)} className="ml-2 underline">
+              Usar este monto
+            </button>
+          )}
+        </p>
+      )}
       <dl className="flex flex-col gap-1 rounded-lg bg-stone-50 p-3 text-sm tabular-nums">
         <div className="flex justify-between gap-3">
           <dt className="text-stone-600">Sale del banco</dt>

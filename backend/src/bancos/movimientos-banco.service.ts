@@ -33,6 +33,8 @@ interface FilaBruta {
   documento: string | null;
   salida: number | null;
   detalle: string | null;
+  referencia: string | null;
+  interes: string | null;
   usuario: string | null;
   anulado: boolean;
   motivo: string | null;
@@ -77,6 +79,7 @@ export class MovimientosBancoService {
         fecha: dto.fecha,
         monto: dto.monto,
         concepto,
+        documento: dto.documento?.trim() || null,
         registradoPor: { id: usuario.id },
       }),
     );
@@ -112,26 +115,26 @@ export class MovimientosBancoService {
   private async filas(bancoId: string | null = null): Promise<FilaLibro[]> {
     const filas = (await this.bancosRepo.manager.query(
       `SELECT m.id, m.banco_id, m.tipo, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.creado_en, m.monto,
-              NULL AS documento, NULL::int AS salida, m.concepto AS detalle, u.nombre AS usuario,
+              NULL AS documento, NULL::int AS salida, m.concepto AS detalle, m.documento AS referencia, NULL::numeric AS interes, u.nombre AS usuario,
               m.anulado_en IS NOT NULL AS anulado, m.motivo_anulacion AS motivo
        FROM movimientos_banco m LEFT JOIN usuarios u ON u.id = m.registrado_por_id
        WHERE $1::uuid IS NULL OR m.banco_id = $1
        UNION ALL
        SELECT n.id, n.banco_id, 'pedido', to_char(n.fecha_pedido, 'YYYY-MM-DD'), n.creado_en, n.total,
-              n.numero_pedido, NULL, n.proveedor, u.nombre, false, NULL
+              n.numero_pedido, NULL, n.proveedor, n.autorizacion, NULL, u.nombre, false, NULL
        FROM notas_entrada n LEFT JOIN usuarios u ON u.id = n.registrado_por_id
        WHERE n.banco_id IS NOT NULL AND n.forma_pago <> 'abasto' AND ($1::uuid IS NULL OR n.banco_id = $1)
        UNION ALL
        SELECT n.id, n.pago_banco_id, 'pedido', to_char(n.pago_fecha, 'YYYY-MM-DD'), n.pagado_en, n.total + COALESCE(n.pago_interes, 0),
               n.numero_pedido, NULL,
-              concat_ws(' · ', 'Abasto', 'Factura ' || n.factura_numero, 'Interés Q' || to_char(n.pago_interes, 'FM999,999,990.00'), 'N.º ' || n.pago_referencia),
-              u.nombre, false, NULL
+              concat_ws(' · ', 'Abasto', 'Factura ' || n.factura_numero),
+              COALESCE(n.pago_referencia, n.factura_numero), n.pago_interes, u.nombre, false, NULL
        FROM notas_entrada n LEFT JOIN usuarios u ON u.id = n.pagado_por_id
        WHERE n.pagado_en IS NOT NULL AND ($1::uuid IS NULL OR n.pago_banco_id = $1)
        UNION ALL
        SELECT co.id, co.banco_id, 'cobro', to_char(co.fecha, 'YYYY-MM-DD'), co.creado_en, co.monto,
               CASE WHEN f.serie <> '' THEN f.serie || '-' || f.numero ELSE f.numero END, s.numero,
-              concat_ws(' · ', c.nombre, 'N.º ' || co.referencia), u.nombre, co.estado = 'anulado', co.motivo_anulacion
+              c.nombre, co.referencia, NULL, u.nombre, co.estado = 'anulado', co.motivo_anulacion
        FROM cobros co LEFT JOIN facturas f ON f.id = co.factura_id LEFT JOIN salidas s ON s.id = co.salida_id
        LEFT JOIN clientes c ON c.id = COALESCE(f.cliente_id, s.cliente_id) LEFT JOIN usuarios u ON u.id = co.registrado_por_id
        WHERE co.banco_id IS NOT NULL AND ($1::uuid IS NULL OR co.banco_id = $1)`,
@@ -146,6 +149,8 @@ export class MovimientosBancoService {
       monto: Number(f.monto),
       documento: f.salida === null ? f.documento : textoSalida(Number(f.salida)),
       detalle: f.detalle || null,
+      referencia: f.referencia || null,
+      interes: f.interes === null ? null : Number(f.interes),
       usuario: f.usuario,
       anulado: f.anulado,
       motivoAnulacion: f.motivo,

@@ -21,6 +21,12 @@ export class CreateMovimientoBancoDto {
   @IsString()
   @MaxLength(200)
   concepto?: string;
+
+  /** Número de la boleta, cheque o transferencia. */
+  @IsOptional()
+  @IsString()
+  @MaxLength(60)
+  documento?: string;
 }
 
 export class AnularMovimientoBancoDto {

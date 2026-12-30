@@ -19,6 +19,15 @@ export function diasRestantes(n: Pick<NotaEntrada, "facturaFecha" | "diasGracia"
   return vence ? Math.round((aMs(vence) - aMs(hoy)) / DIA) : null;
 }
 
+/** Interés anual que se cobra por cada día después del vencimiento. */
+export const INTERES_ANUAL = 9;
+
+/** Días de atraso si se paga en esa fecha; 0 si aún no vence. */
+export const diasAtraso = (n: Pick<NotaEntrada, "facturaFecha" | "diasGracia">, fecha: string) => (fecha ? Math.max(0, -(diasRestantes(n, fecha) ?? 0)) : 0);
+
+/** monto × 9% ÷ 365 × días de atraso, al centavo. */
+export const interesAbasto = (monto: number, atraso: number) => Math.round((Math.round(monto * 100) * INTERES_ANUAL * atraso) / 36_500) / 100;
+
 /** Con esto o menos se avisa que está por vencer. */
 export const DIAS_AVISO = 3;
 

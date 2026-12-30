@@ -15,6 +15,10 @@ export interface FilaLibro {
   /** Pedido, factura o salida: "0112", "A-12", "S-000001". */
   documento: string | null;
   detalle: string | null;
+  /** Número de boleta, cheque o transferencia; si no hay, la factura o autorización del pedido. */
+  referencia: string | null;
+  /** La parte del monto que es interés (pagos de abasto). */
+  interes: number | null;
   usuario: string | null;
   anulado: boolean;
   motivoAnulacion: string | null;

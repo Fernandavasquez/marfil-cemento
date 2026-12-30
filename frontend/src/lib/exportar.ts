@@ -55,7 +55,7 @@ function sumar<T>(filas: T[], col: Columna<T>): number {
   return filas.reduce((c, f) => c + Math.round(Number(col.valor(f) ?? 0) * 100), 0) / 100;
 }
 
-function descargar(blob: Blob, nombre: string) {
+export function descargar(blob: Blob, nombre: string) {
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");
   a.href = url;

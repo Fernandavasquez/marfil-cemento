@@ -199,6 +199,8 @@ export function reporteHistorialBanco(h: HistorialBanco, filtros: string[]): Rep
         { titulo: "Fecha", valor: (m) => formatoDia(m.fecha), ancho: 13 },
         { titulo: "Movimiento", valor: (m) => textoMovimientoBanco(m), ancho: 28 },
         { titulo: "Detalle", valor: (m) => [m.detalle, m.anulado ? `Anulado: ${m.motivoAnulacion ?? ""}` : null].filter(Boolean).join(" · "), ancho: 36 },
+        { titulo: "N.º doc.", valor: (m) => m.referencia, ancho: 16 },
+        { titulo: "Interés incluido", valor: (m) => m.interes, tipo: "dinero", ancho: 14 },
         { titulo: "Registró", valor: (m) => m.usuario, ancho: 20 },
         { titulo: "Cambio", valor: (m) => m.cambio, tipo: "dinero", ancho: 16 },
         { titulo: "Saldo", valor: (m) => m.saldo, tipo: "dinero", ancho: 16 },

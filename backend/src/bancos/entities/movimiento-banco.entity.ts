@@ -39,6 +39,10 @@ export class MovimientoBanco {
   @Column({ type: 'varchar', length: 200, nullable: true })
   concepto: string | null;
 
+  /** Número de la boleta, cheque o transferencia. */
+  @Column({ type: 'varchar', length: 60, nullable: true })
+  documento: string | null;
+
   @Column({ name: 'motivo_anulacion', type: 'varchar', length: 200, nullable: true })
   motivoAnulacion: string | null;
 

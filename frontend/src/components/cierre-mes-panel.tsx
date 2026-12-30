@@ -41,9 +41,9 @@ function Contenido() {
       titulo: `Cerrar ${nombreMes(m.mes)}`,
       mensaje: (
         <>
-          Desde ahora no se podrá registrar ni anular nada con fecha en {nombreMes(m.mes)}. Revisa antes el Control mensual y las cuentas por cobrar.
+          Desde ahora no se podrá registrar ni anular nada con fecha en {nombreMes(m.mes)} ni en los meses anteriores, y sus números quedan guardados tal como están. Revisa antes el Control mensual y las cuentas por cobrar.
           {anteriorAbierto && (
-            <span className="mt-2 block text-amber-800">Ojo: {nombreMes(anteriorAbierto.mes)} sigue abierto.</span>
+            <span className="mt-2 block text-amber-800">Ojo: {nombreMes(anteriorAbierto.mes)} sigue abierto y también quedará bloqueado.</span>
           )}
         </>
       ),

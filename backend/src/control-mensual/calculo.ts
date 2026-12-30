@@ -45,6 +45,12 @@ export function restanteAnterior(
     .reduce((s, x) => s + x.ventas - x.facturado, usarInicial ? inicial.cantidad : 0);
 }
 
+/** "2026-12" → "2027-01". */
+export function mesSiguiente(mes: string): string {
+  const [a, m] = mes.split('-').map(Number) as [number, number];
+  return m === 12 ? `${a + 1}-01` : `${a}-${String(m + 1).padStart(2, '0')}`;
+}
+
 /** Las filas de la tabla, con las mismas fórmulas de la hoja de control. */
 export function calcularFila(m: MovimientosProducto, facturado: number, restante: number, sinFactura = 0): FilaControl {
   const total = m.inicial + m.compras;

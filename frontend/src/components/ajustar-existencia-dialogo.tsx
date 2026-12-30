@@ -2,11 +2,11 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { inventarioApi, type Producto } from "@/lib/api";
-import { formatoCantidad, hoyLocal } from "@/lib/formato";
+import { formatoCantidad, formatoDia, hoyLocal } from "@/lib/formato";
 
 /**
- * Conteo físico de una materia prima: la existencia pasa a ser la contada y el sistema
- * anota la diferencia como ajuste. Sirve para el inventario inicial y para corregir.
+ * Conteo físico de una materia prima: la existencia de esa fecha pasa a ser la contada y el
+ * sistema anota la diferencia como ajuste; lo que se movió después sigue contando. Sirve para el inventario inicial y para corregir.
  */
 export function AjustarExistenciaDialogo({
   producto,
@@ -29,16 +29,36 @@ export function AjustarExistenciaDialogo({
     if (dialogo && !dialogo.open) dialogo.showModal();
   }, []);
 
+  /** Lo que había en la fecha elegida, según el sistema. */
+  const [habia, setHabia] = useState<{ fecha: string; existencia: number; hoy: number } | null>(null);
+  useEffect(() => {
+    if (!fecha) return;
+    let activo = true;
+    inventarioApi
+      .existenciaEn(producto.id, fecha)
+      .then((h) => {
+        if (!activo) return;
+        setHabia({ fecha, ...h });
+        setError(null);
+      })
+      .catch((e: Error) => activo && setError(e.message));
+    return () => {
+      activo = false;
+    };
+  }, [producto.id, fecha]);
+
   const contada = existencia === "" ? null : Number(existencia);
-  const diferencia = contada === null ? null : contada - producto.stock;
+  const base = habia?.fecha === fecha ? habia : null;
+  const diferencia = contada === null || !base ? null : contada - base.existencia;
+  const quedara = base && diferencia !== null ? base.hoy + diferencia : null;
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (contada === null) return;
+    if (contada === null || quedara === null) return;
     setGuardando(true);
     try {
       await inventarioApi.ajustar({ productoId: producto.id, existencia: contada, fecha, motivo: motivo.trim() || undefined });
-      onAjustado(`${producto.nombre}: existencia ajustada de ${formatoCantidad(producto.stock)} a ${formatoCantidad(contada)}.`);
+      onAjustado(`${producto.nombre}: conteo de ${formatoCantidad(contada)} guardado. Hoy hay ${formatoCantidad(quedara)}.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Error al ajustar");
       setGuardando(false);
@@ -66,7 +86,7 @@ export function AjustarExistenciaDialogo({
         <div>
           <h2 id="ajustar-titulo" className="text-lg font-semibold">Ajustar existencia</h2>
           <p className="text-sm text-stone-600">
-            {producto.nombre} · en el sistema hay <strong>{formatoCantidad(producto.stock)}</strong>
+            {producto.nombre} · hoy en el sistema hay <strong>{formatoCantidad(base?.hoy ?? producto.stock)}</strong>
           </p>
         </div>
         <label className={etiqueta}>
@@ -84,14 +104,20 @@ export function AjustarExistenciaDialogo({
           {diferencia !== null && (
             <span className={`font-normal ${diferencia === 0 ? "text-stone-500" : diferencia > 0 ? "text-green-700" : "text-red-600"}`}>
               {diferencia === 0
-                ? "Es lo mismo que hay en el sistema"
-                : `Se ${diferencia > 0 ? "sumarán" : "restarán"} ${formatoCantidad(Math.abs(diferencia))}`}
+                ? "Es lo mismo que había en el sistema"
+                : `Se ${diferencia > 0 ? "sumarán" : "restarán"} ${formatoCantidad(Math.abs(diferencia))}. Hoy quedará en ${formatoCantidad(quedara!)}.`}
             </span>
           )}
         </label>
         <label className={etiqueta}>
           Fecha del conteo
           <input type="date" required value={fecha} max={hoyLocal()} onChange={(e) => setFecha(e.target.value)} className={input} />
+          {base && (
+            <span className="font-normal text-stone-600">
+              El {formatoDia(fecha)}, al {fecha.endsWith("-01") ? "empezar" : "terminar"} el día, había {formatoCantidad(base.existencia)} según el sistema.
+              {fecha.endsWith("-01") && " Lo que cuentes será el inventario inicial del mes."}
+            </span>
+          )}
         </label>
         <label className={etiqueta}>
           Motivo

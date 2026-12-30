@@ -624,6 +624,9 @@ export interface MovimientoInventario {
 export const inventarioApi = {
   movimientos: (filtro: FiltroFechas & { productoId?: string; tipo?: TipoMovimiento; notaId?: string; salidaId?: string } = {}) =>
     request<MovimientoInventario[]>(`/inventario/movimientos${consulta(filtro)}`),
+  /** Cuánto había en esa fecha (el día 1, al empezar) y cuánto hay hoy. */
+  existenciaEn: (productoId: string, fecha: string) =>
+    request<{ existencia: number; hoy: number }>(`/inventario/existencia?${new URLSearchParams({ productoId, fecha })}`),
   ajustar: (data: { productoId: string; existencia: number; fecha?: string; motivo?: string }) =>
     request<MovimientoInventario>("/inventario/ajustes", {
       method: "POST",
@@ -871,6 +874,10 @@ export interface ControlMensual {
   /** Totales de la valorización, en Q. */
   valorFinal: number;
   valorPendiente: number;
+  /** Números que no pueden ser y hay que revisar. */
+  avisos: string[];
+  /** Si el mes está cerrado, cuándo se guardaron estos números. */
+  cerradoEn: string | null;
 }
 
 export interface PendienteInicial {

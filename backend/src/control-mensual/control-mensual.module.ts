@@ -10,5 +10,6 @@ import { PendienteInicial } from './entities/pendiente-inicial.entity.js';
   imports: [TypeOrmModule.forFeature([Producto, PendienteInicial])],
   controllers: [ControlMensualController],
   providers: [ControlMensualService, ControlMensualPolicy],
+  exports: [ControlMensualService],
 })
 export class ControlMensualModule {}

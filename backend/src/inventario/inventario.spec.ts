@@ -63,12 +63,33 @@ describe('InventarioService.mover', () => {
   });
 });
 
+describe('InventarioService.mover con fecha pasada', () => {
+  it('no deja sacar lo que ese día no había, aunque hoy alcance', async () => {
+    const { manager } = crearManager(198);
+    manager.query.mockImplementation(async () => [{ dia: '15/11/2026', saldo: '40' }]);
+    const sacar = (cantidad: number) =>
+      servicio(manager).mover(manager as unknown as EntityManager, { productoId: 'p1', cantidad, tipo: TipoMovimiento.SALIDA, fecha: '2026-11-15', usuario });
+    await expect(sacar(-41)).rejects.toThrow(/el 15\/11\/2026 solo había 40/);
+    expect(manager.save).not.toHaveBeenCalled();
+    await expect(sacar(-40)).resolves.toMatchObject({ cantidad: -40 });
+  });
+});
+
 describe('InventarioService.ajustar (conteo físico)', () => {
   it('anota la diferencia entre lo contado y lo del sistema', async () => {
     const { manager, stock } = crearManager(1500);
     const mov = await servicio(manager).ajustar({ productoId: 'p1', existencia: 1541, fecha: '2026-12-01', motivo: 'Inventario inicial' }, usuario);
     expect(stock()).toBe(1541);
     expect(mov).toMatchObject({ tipo: 'ajuste', cantidad: 41, stockResultante: 1541, motivo: 'Inventario inicial' });
+  });
+
+  it('con fecha pasada compara con lo que había ese día, no con lo de hoy', async () => {
+    // Hoy hay 198: después del día 1 entraron 500 y salieron 302 (+198). Ese día había 0.
+    const { manager, stock } = crearManager(198);
+    manager.query.mockImplementation(async (sql: unknown) => (String(sql).includes('movido') ? [{ movido: '198' }] : []));
+    const mov = await servicio(manager).ajustar({ productoId: 'p1', existencia: 1000, fecha: '2026-12-01' }, usuario);
+    expect(mov).toMatchObject({ cantidad: 1000 });
+    expect(stock()).toBe(1198);
   });
 
   it('avisa si no hay nada que ajustar o la fecha es futura', async () => {

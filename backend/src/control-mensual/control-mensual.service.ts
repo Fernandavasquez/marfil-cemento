@@ -9,6 +9,7 @@ import {
   calcularFila,
   costoPromedio,
   finDeMes,
+  mesSiguiente,
   restanteAnterior,
   valorizar,
   type CompraMes,
@@ -48,6 +49,10 @@ export interface ControlMensual {
   /** Totales de la valorización, en Q. */
   valorFinal: number;
   valorPendiente: number;
+  /** Números que no pueden ser y hay que revisar. */
+  avisos: string[];
+  /** Si el mes está cerrado, cuándo se guardaron estos números. */
+  cerradoEn: Date | null;
 }
 
 const n = (v: unknown) => Number(v ?? 0);
@@ -65,13 +70,33 @@ export class ControlMensualService {
     if (mes > hoyGuatemala().slice(0, 7)) throw new BadRequestException('El mes no puede ser futuro');
   }
 
+  /** El control del mes: el que se guardó al cerrarlo o, si sigue abierto, calculado al momento. */
   async calcular(mes: string): Promise<ControlMensual> {
+    this.validarMes(mes);
+    const [cierre] = (await this.productosRepo.manager.query(`SELECT control, cerrado_en FROM cierres_mes WHERE mes = $1 AND control IS NOT NULL`, [mes])) as {
+      control: ControlMensual;
+      cerrado_en: Date;
+    }[];
+    return cierre ? { ...cierre.control, cerradoEn: cierre.cerrado_en } : this.calcularAlDia(mes);
+  }
+
+  /** Lo pendiente de facturar con que quedó cada materia prima en el último mes cerrado antes de este. */
+  private async ultimoCierre(mes: string): Promise<{ mes: string; pendientes: Map<string, number> } | null> {
+    const [cierre] = (await this.productosRepo.manager.query(
+      `SELECT mes, control FROM cierres_mes WHERE mes < $1 AND control IS NOT NULL ORDER BY mes DESC LIMIT 1`,
+      [mes],
+    )) as { mes: string; control: ControlMensual }[];
+    if (!cierre) return null;
+    return { mes: cierre.mes, pendientes: new Map(cierre.control.categorias.flatMap((c) => c.productos.map((p) => [p.id, p.pendiente] as const))) };
+  }
+
+  async calcularAlDia(mes: string): Promise<ControlMensual> {
     this.validarMes(mes);
     const desde = `${mes}-01`;
     const hasta = finDeMes(mes);
     const q = this.productosRepo.manager;
 
-    const [productos, movimientos, facturadoMes, sinFacturaMes, historia, iniciales, compras] = await Promise.all([
+    const [productos, movimientos, facturadoMes, sinFacturaMes, historia, iniciales, compras, cierre, descuadres] = await Promise.all([
       this.productosRepo.find({ relations: { categoria: true }, loadEagerRelations: false, order: { codigo: 'ASC' } }),
       // Un ajuste con fecha del día 1 es el conteo de inicio de mes: cuenta como inicial.
       q.query(
@@ -121,6 +146,13 @@ export class ControlMensualService {
          GROUP BY l.producto_id, mes`,
         [hasta],
       ) as Promise<Record<string, unknown>[]>,
+      this.ultimoCierre(mes),
+      // La existencia de cada materia prima debe ser la suma de sus movimientos.
+      q.query(
+        `SELECT p.nombre, p.stock, COALESCE(SUM(m.cantidad), 0) AS suma
+         FROM productos p LEFT JOIN movimientos_inventario m ON m.producto_id = p.id
+         GROUP BY p.id HAVING p.stock <> COALESCE(SUM(m.cantidad), 0) ORDER BY p.codigo`,
+      ) as Promise<Record<string, unknown>[]>,
     ]);
     const comprasPorProducto = new Map<string, CompraMes[]>();
     for (const r of compras) {
@@ -147,7 +179,14 @@ export class ControlMensualService {
       const fila = calcularFila(
         { inicial: n(m?.inicial), compras: n(m?.compras), ventas: n(m?.ventas), ajustes: n(m?.ajustes) },
         factPorProducto.get(p.id) ?? 0,
-        restanteAnterior(mes, historiaPorProducto.get(p.id) ?? [], inicial),
+        restanteAnterior(
+          mes,
+          historiaPorProducto.get(p.id) ?? [],
+          // Se arrastra desde el último mes cerrado, salvo que se haya fijado uno después.
+          cierre && !(inicial && inicial.mes > cierre.mes && inicial.mes <= mes)
+            ? { mes: mesSiguiente(cierre.mes), cantidad: cierre.pendientes.get(p.id) ?? 0 }
+            : inicial,
+        ),
         sinFacturaPorProducto.get(p.id) ?? 0,
       );
       // Las desactivadas solo salen si tienen algo que mostrar.
@@ -185,7 +224,15 @@ export class ControlMensualService {
     // Totales en centavos para no acumular errores de coma flotante.
     const sumar = (k: 'valorFinal' | 'valorPendiente') =>
       lista.flatMap((c) => c.productos).reduce((s, p) => s + Math.round(p[k] * 100), 0) / 100;
-    return { mes, desde, hasta, categorias: lista, valorFinal: sumar('valorFinal'), valorPendiente: sumar('valorPendiente') };
+    const num = (v: unknown) => n(v).toLocaleString('es-GT');
+    const avisos = [
+      ...lista.flatMap((c) => c.productos).flatMap((p) => [
+        ...(p.inicial < 0 ? [`${p.nombre}: el inventario inicial está en negativo (${num(p.inicial)})`] : []),
+        ...(p.final < 0 ? [`${p.nombre}: el inventario final está en negativo (${num(p.final)})`] : []),
+      ]),
+      ...descuadres.map((d) => `${String(d.nombre)}: la existencia (${num(d.stock)}) no coincide con la suma de sus movimientos (${num(d.suma)})`),
+    ];
+    return { mes, desde, hasta, categorias: lista, valorFinal: sumar('valorFinal'), valorPendiente: sumar('valorPendiente'), avisos, cerradoEn: null };
   }
 
   /** Restantes iniciales fijados (para el formulario). */

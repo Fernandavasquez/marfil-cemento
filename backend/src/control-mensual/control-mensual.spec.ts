@@ -1,7 +1,7 @@
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js';
-import { calcularFila, costoPromedio, finDeMes, restanteAnterior, valorizar } from './calculo.js';
+import { calcularFila, costoPromedio, finDeMes, mesSiguiente, restanteAnterior, valorizar } from './calculo.js';
 import { ControlMensualPolicy } from './control-mensual.policy.js';
 import { ConsultaMesDto } from './dto/consulta-mes.dto.js';
 
@@ -67,6 +67,11 @@ describe('restanteAnterior', () => {
 });
 
 describe('finDeMes', () => {
+  it('el mes siguiente cruza el año', () => {
+    expect(mesSiguiente('2026-11')).toBe('2026-12');
+    expect(mesSiguiente('2026-12')).toBe('2027-01');
+  });
+
   it('sabe cuántos días tiene cada mes', () => {
     expect(finDeMes('2026-11')).toBe('2026-11-30');
     expect(finDeMes('2026-12')).toBe('2026-12-31');

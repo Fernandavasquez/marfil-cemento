@@ -1,4 +1,5 @@
 import { Column, CreateDateColumn, Entity, JoinColumn, ManyToOne, PrimaryColumn } from 'typeorm';
+import type { ControlMensual } from '../../control-mensual/control-mensual.service.js';
 import { Usuario } from '../../usuarios/entities/usuario.entity.js';
 
 /** Mes cerrado: ya no acepta salidas, facturas, cobros ni ajustes con fecha en él. */
@@ -17,4 +18,8 @@ export class CierreMes {
 
   @Column({ type: 'varchar', length: 200, nullable: true })
   nota: string | null;
+
+  /** El control mensual tal como quedó al cerrar: es lo que se muestra desde entonces. */
+  @Column({ type: 'jsonb', nullable: true, select: false })
+  control: ControlMensual | null;
 }

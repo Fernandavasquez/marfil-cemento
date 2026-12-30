@@ -50,6 +50,7 @@ export class InventarioService {
         `No hay suficiente ${producto.nombre}: hay ${unidades(producto.stock)} y se quieren sacar ${unidades(-datos.cantidad)}. Si en bodega sí hay, corrige la existencia en Materia prima.`,
       );
     }
+    if (datos.cantidad < 0) await this.exigirExistenciaEnFecha(manager, datos);
     const stockResultante = Number((resultado.raw as { stock: number }[])[0].stock);
     return manager.save(
       manager.create(MovimientoInventario, {
@@ -67,8 +68,56 @@ export class InventarioService {
   }
 
   /**
-   * Registra un conteo físico: la existencia pasa a ser la contada y se anota la
-   * diferencia como ajuste. Sirve para el inventario inicial y para corregir.
+   * Con una fecha pasada no basta con que hoy alcance: ese día, y todos los siguientes hasta
+   * hoy, la existencia no puede quedar en negativo. La materia prima ya está bloqueada por
+   * el UPDATE de quien llama.
+   */
+  private async exigirExistenciaEnFecha(manager: EntityManager, datos: DatosMovimiento): Promise<void> {
+    const [menor] = (await manager.query(
+      `WITH d AS (
+         SELECT fecha, SUM(SUM(cantidad)) OVER (ORDER BY fecha) AS saldo
+         FROM movimientos_inventario WHERE producto_id = $1 GROUP BY fecha
+       )
+       SELECT to_char(fecha, 'DD/MM/YYYY') AS dia, saldo FROM (
+         SELECT $2::date AS fecha, COALESCE((SELECT saldo FROM d WHERE fecha <= $2::date ORDER BY fecha DESC LIMIT 1), 0) AS saldo
+         UNION ALL SELECT fecha, saldo FROM d WHERE fecha > $2::date
+       ) x ORDER BY saldo, x.fecha LIMIT 1`,
+      [datos.productoId, datos.fecha],
+    )) as { dia: string; saldo: string }[];
+    if (!menor || Number(menor.saldo) + datos.cantidad >= 0) return;
+    const producto = await manager.findOneBy(Producto, { id: datos.productoId });
+    throw new BadRequestException(
+      `No se puede con esa fecha: el ${menor.dia} solo había ${unidades(Number(menor.saldo))} de ${producto?.nombre ?? 'la materia prima'} y se quieren restar ${unidades(-datos.cantidad)}. Revisa la fecha o anota un conteo físico de ese día.`,
+    );
+  }
+
+  /**
+   * Cuánto había en una fecha: al terminar ese día o, si es el día 1, al empezarlo (el conteo
+   * del día 1 es el inventario inicial del mes). Se obtiene quitando a la existencia de hoy
+   * lo que se movió después.
+   */
+  private async existenciaEn(manager: Pick<EntityManager, 'query'>, producto: Pick<Producto, 'id' | 'stock'>, fecha: string): Promise<number> {
+    const despues = fecha.endsWith('-01') ? `(fecha > $2 OR (fecha = $2 AND tipo <> 'ajuste'))` : 'fecha > $2';
+    const [r] = (await manager.query(
+      `SELECT COALESCE(SUM(cantidad), 0) AS movido FROM movimientos_inventario WHERE producto_id = $1 AND ${despues}`,
+      [producto.id, fecha],
+    )) as { movido: string }[];
+    return producto.stock - Number(r?.movido ?? 0);
+  }
+
+  /** Para el formulario del conteo: cuánto había en esa fecha y cuánto hay hoy. */
+  async existenciaEnFecha(productoId: string, fecha: string): Promise<{ existencia: number; hoy: number }> {
+    validarFecha(fecha, 'del conteo');
+    const { manager } = this.movimientosRepo;
+    const producto = await manager.findOneBy(Producto, { id: productoId });
+    if (!producto) throw new NotFoundException(`Materia prima ${productoId} no encontrada`);
+    return { existencia: await this.existenciaEn(manager, producto, fecha), hoy: producto.stock };
+  }
+
+  /**
+   * Registra un conteo físico: la existencia de esa fecha pasa a ser la contada y se anota la
+   * diferencia como ajuste (lo que se movió después sigue contando). Sirve para el inventario
+   * inicial y para corregir.
    */
   async ajustar(dto: AjustarExistenciaDto, usuario: Usuario): Promise<MovimientoInventario> {
     const fecha = dto.fecha ?? hoyGuatemala();
@@ -81,10 +130,11 @@ export class InventarioService {
         loadEagerRelations: false,
       });
       if (!producto) throw new NotFoundException(`Materia prima ${dto.productoId} no encontrada`);
-      const diferencia = dto.existencia - producto.stock;
+      const habia = await this.existenciaEn(manager, producto, fecha);
+      const diferencia = dto.existencia - habia;
       if (diferencia === 0) {
         throw new BadRequestException(
-          `${producto.nombre} ya tiene ${unidades(producto.stock)} en el sistema: no hay nada que ajustar`,
+          `${producto.nombre} ya tiene ${unidades(habia)} en el sistema en esa fecha: no hay nada que ajustar`,
         );
       }
       return this.mover(manager, {

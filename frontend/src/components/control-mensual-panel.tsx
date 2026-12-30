@@ -13,7 +13,7 @@ import {
   nombreCorto,
   nombreMes,
 } from "@/lib/control-mensual";
-import { formatoPrecio, formatoQuetzales, hoyLocal } from "@/lib/formato";
+import { formatoFecha, formatoPrecio, formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { ExportarBoton } from "./exportar-boton";
 import { useUsuario } from "./sesion";
 
@@ -131,7 +131,7 @@ function Contenido() {
         <h2 className="mr-auto text-lg font-semibold capitalize">
           {nombreMes(mes)}
         </h2>
-        {esAdmin && control && (
+        {esAdmin && control && !control.cerradoEn && (
           <button
             type="button"
             onClick={() => setEditando(true)}
@@ -158,6 +158,22 @@ function Contenido() {
         >
           {error}
         </p>
+      )}
+
+      {control?.cerradoEn && (
+        <p className="rounded-md border border-stone-300 bg-stone-100 px-4 py-3 text-sm text-stone-700">
+          🔒 Mes cerrado. Estos son los números guardados el {formatoFecha(control.cerradoEn)}; ya no cambian.
+        </p>
+      )}
+      {!!control?.avisos.length && (
+        <div role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800">
+          <p className="font-semibold">Hay números que revisar</p>
+          <ul className="mt-1 list-disc pl-5">
+            {control.avisos.map((a) => (
+              <li key={a}>{a}</li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {cargando || !control ? (

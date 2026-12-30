@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { QueryFailedError, Repository } from 'typeorm';
 import { nombreMes } from '../common/cierres.js';
 import { hoyGuatemala } from '../common/fechas.js';
+import { ControlMensualService } from '../control-mensual/control-mensual.service.js';
 import type { Usuario } from '../usuarios/entities/usuario.entity.js';
 import { CierreMes } from './entities/cierre-mes.entity.js';
 
@@ -33,6 +34,7 @@ export class CierresService {
   constructor(
     @InjectRepository(CierreMes)
     private readonly repo: Repository<CierreMes>,
+    private readonly control: ControlMensualService,
   ) {}
 
   /** Los últimos 12 meses (el actual primero), con su cierre y cuánto se movió en cada uno. */
@@ -66,13 +68,16 @@ export class CierresService {
     });
   }
 
-  /** Cierra un mes que ya terminó. */
+  /** Cierra un mes que ya terminó y guarda su control mensual, para que nada lo mueva después. */
   async cerrar(mes: string, nota: string | undefined, usuario: Usuario): Promise<CierreMes> {
     if (mes >= hoyGuatemala().slice(0, 7)) {
       throw new BadRequestException(`${nombreMes(mes)} todavía no ha terminado: solo se cierran meses pasados`);
     }
+    const posterior = await this.ultimoCerrado();
+    if (posterior && posterior > mes) throw new ConflictException(`${nombreMes(mes)} ya quedó cerrado al cerrar ${nombreMes(posterior)}`);
+    const control = await this.control.calcularAlDia(mes);
     try {
-      await this.repo.insert({ mes, nota: nota?.trim() || null, cerradoPor: { id: usuario.id } });
+      await this.repo.insert({ mes, control: control as object, nota: nota?.trim() || null, cerradoPor: { id: usuario.id } });
     } catch (error) {
       if (error instanceof QueryFailedError && (error.driverError as { code?: string }).code === PG_UNIQUE_VIOLATION) {
         throw new ConflictException(`${nombreMes(mes)} ya estaba cerrado`);
@@ -82,8 +87,17 @@ export class CierresService {
     return this.repo.findOneOrFail({ where: { mes } });
   }
 
-  /** Reabre un mes cerrado para corregirlo. Queda en la bitácora. */
+  private async ultimoCerrado(): Promise<string | null> {
+    const [ultimo] = await this.repo.find({ select: { mes: true }, loadEagerRelations: false, order: { mes: 'DESC' }, take: 1 });
+    return ultimo?.mes ?? null;
+  }
+
+  /** Reabre un mes cerrado para corregirlo (el último cerrado: los siguientes parten de él). Queda en la bitácora. */
   async reabrir(mes: string): Promise<{ mes: string }> {
+    const ultimo = await this.ultimoCerrado();
+    if (ultimo && ultimo > mes) {
+      throw new ConflictException(`Para reabrir ${nombreMes(mes)} primero hay que reabrir ${nombreMes(ultimo)}: sus números parten de él`);
+    }
     const r = await this.repo.delete({ mes });
     if (!r.affected) throw new NotFoundException(`${nombreMes(mes)} no está cerrado`);
     return { mes };

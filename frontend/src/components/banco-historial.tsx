@@ -84,7 +84,7 @@ export function BancoHistorial({
       {saldo === null && (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {puedeRegistrar
-            ? "Anota cuánto hay hoy en la cuenta con «Poner el saldo». Desde ahí se lleva solo con los pedidos, los cobros y lo que registres."
+            ? "Anota cuánto hay hoy en la cuenta con el botón «Poner el saldo». Desde ahí se lleva solo con los pedidos, los cobros y lo que registres."
             : "Todavía no se ha anotado cuánto hay en esta cuenta."}
         </p>
       )}
@@ -245,7 +245,7 @@ function Botones({ onCerrar, disabled, texto, peligro }: { onCerrar: () => void;
 }
 
 /** Pone el saldo real de la cuenta, o anota un depósito o un retiro. */
-function MovimientoDialogo({ banco, saldo, esSaldo, onCerrar, onGuardado }: { banco: Banco; saldo: number | null; esSaldo: boolean; onCerrar: () => void; onGuardado: () => void }) {
+export function MovimientoDialogo({ banco, saldo, esSaldo, onCerrar, onGuardado }: { banco: Banco; saldo: number | null; esSaldo: boolean; onCerrar: () => void; onGuardado: () => void }) {
   const [tipo, setTipo] = useState<TipoMovimientoManual>(esSaldo ? "saldo" : "deposito");
   const [fecha, setFecha] = useState(hoyLocal);
   const [monto, setMonto] = useState("");

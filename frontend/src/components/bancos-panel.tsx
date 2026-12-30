@@ -2,8 +2,9 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { bancosApi, type Banco } from "@/lib/api";
-import { formatoQuetzales } from "@/lib/formato";
-import { BancoHistorial } from "./banco-historial";
+import { formatoQuetzales, hoyLocal } from "@/lib/formato";
+import { CampoDinero } from "./campo-dinero";
+import { BancoHistorial, MovimientoDialogo } from "./banco-historial";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
 import { reporteBancos } from "@/lib/reportes";
@@ -23,6 +24,11 @@ export function BancosPanel() {
   const [editando, setEditando] = useState<Banco | null>(null);
   const [nombre, setNombre] = useState("");
   const [cuenta, setCuenta] = useState("");
+  /** Saldo con el que se agrega un banco nuevo (opcional). */
+  const [saldoInicial, setSaldoInicial] = useState("");
+  const [poniendoSaldo, setPoniendoSaldo] = useState<Banco | null>(null);
+  /** Cambia al poner un saldo desde la lista, para releer el historial abierto. */
+  const [version, setVersion] = useState(0);
   const [abierto, setAbierto] = useState<string | null>(null);
   const conHistorial = bancos.find((b) => b.id === abierto);
   const conSaldo = bancos.filter((b) => b.saldo !== null);
@@ -58,6 +64,7 @@ export function BancosPanel() {
     setEditando(null);
     setNombre("");
     setCuenta("");
+    setSaldoInicial("");
   }
 
   function empezarEdicion(b: Banco) {
@@ -71,16 +78,25 @@ export function BancosPanel() {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const datos = { nombre: nombre.trim(), cuenta: cuenta.trim() };
+    let avisoSaldo: string | null = null;
     setGuardando(true);
     try {
       if (editando) {
         await bancosApi.actualizar(editando.id, datos);
         setExito(`Banco ${datos.nombre} actualizado.`);
       } else {
-        await bancosApi.crear(datos);
+        const nuevo = await bancosApi.crear(datos);
         setExito(`Banco ${datos.nombre} agregado.`);
+        if (saldoInicial) {
+          try {
+            await bancosApi.registrarMovimiento(nuevo.id, { tipo: "saldo", fecha: hoyLocal(), monto: Number(saldoInicial) });
+          } catch (e) {
+            // El banco ya existe: no se repite el alta, solo falta su saldo.
+            avisoSaldo = `El saldo no se guardó: ${e instanceof Error ? e.message : "error"}. Usa «Poner el saldo» en la lista.`;
+          }
+        }
       }
-      setError(null);
+      setError(avisoSaldo);
       limpiar();
       await cargar();
     } catch (e) {
@@ -143,6 +159,21 @@ export function BancosPanel() {
   return (
     <div className="grid grid-cols-1 gap-8 lg:grid-cols-[22rem_1fr] lg:items-start">
       {dialogo}
+      {poniendoSaldo && (
+        <MovimientoDialogo
+          banco={poniendoSaldo}
+          saldo={poniendoSaldo.saldo}
+          esSaldo
+          onCerrar={() => setPoniendoSaldo(null)}
+          onGuardado={() => {
+            setError(null);
+            setExito(`Saldo de ${poniendoSaldo.nombre} guardado.`);
+            setPoniendoSaldo(null);
+            setVersion((v) => v + 1);
+            void cargar();
+          }}
+        />
+      )}
       {puedeGestionar && (
         <section
           className={`rounded-xl border bg-white p-6 shadow-sm ${editando ? "border-amber-300 ring-2 ring-amber-100" : "border-stone-200"}`}
@@ -157,6 +188,12 @@ export function BancosPanel() {
               Número de cuenta
               <input value={cuenta} onChange={(e) => setCuenta(e.target.value)} required maxLength={40} placeholder="Ej. 000-007927-7" className={input} />
             </label>
+            {!editando && (
+              <label className={etiqueta}>
+                Saldo actual (opcional)
+                <CampoDinero value={saldoInicial} onChange={setSaldoInicial} placeholder="0.00" className={input} />
+              </label>
+            )}
             <div className="flex gap-3">
               <button
                 type="submit"
@@ -213,7 +250,18 @@ export function BancosPanel() {
                       <div className={`text-xs whitespace-nowrap text-stone-500 ${b.cuenta ? "font-mono" : ""}`}>{b.cuenta || "Sin cuenta"}</div>
                     </td>
                     <td className={`px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums ${b.saldo !== null && b.saldo < 0 ? "text-red-700" : ""}`}>
-                      {b.saldo === null ? <span className="font-normal text-stone-400">Sin anotar</span> : formatoQuetzales(b.saldo)}
+                      {b.saldo !== null && <div>{formatoQuetzales(b.saldo)}</div>}
+                      {puedeGestionar && b.activo ? (
+                        <button
+                          type="button"
+                          onClick={() => setPoniendoSaldo(b)}
+                          className={b.saldo === null ? "rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700" : "text-xs font-normal text-stone-500 underline hover:text-stone-800"}
+                        >
+                          {b.saldo === null ? "Poner el saldo" : "Corregir el saldo"}
+                        </button>
+                      ) : (
+                        b.saldo === null && <span className="font-normal text-stone-400">Sin anotar</span>
+                      )}
                     </td>
                     <td className="px-4 py-3">
                       {b.activo ? (
@@ -263,7 +311,7 @@ export function BancosPanel() {
 
       {conHistorial && (
         <div className="min-w-0 lg:col-span-2">
-          <BancoHistorial key={conHistorial.id} banco={conHistorial} puedeRegistrar={puedeGestionar} puedeAnular={puedeEliminar} onCambio={cargar} onCerrar={() => setAbierto(null)} />
+          <BancoHistorial key={`${conHistorial.id}-${version}`} banco={conHistorial} puedeRegistrar={puedeGestionar} puedeAnular={puedeEliminar} onCambio={cargar} onCerrar={() => setAbierto(null)} />
         </div>
       )}
     </div>

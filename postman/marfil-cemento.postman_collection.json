@@ -533,7 +533,7 @@
                   "pm.collectionVariables.set('bancoNombre', 'Banco prueba ' + Date.now());",
                   "pm.test('Responde 201', () => pm.response.to.have.status(201));",
                   "const b = pm.response.json();",
-                  "pm.test('Guarda nombre y cuenta, sin dinero', () => { pm.expect(b.nombre).to.eql(pm.collectionVariables.get('bancoNombre')); pm.expect(b.cuenta).to.eql('000-007927-7'); pm.expect(b).to.not.have.property('cantidad'); });",
+                  "pm.test('Guarda nombre y cuenta', () => { pm.expect(b.nombre).to.eql(pm.collectionVariables.get('bancoNombre')); pm.expect(b.cuenta).to.eql('000-007927-7'); pm.expect(b).to.not.have.property('cantidad'); });",
                   "pm.collectionVariables.set('bancoId', b.id);"
                 ]
               }

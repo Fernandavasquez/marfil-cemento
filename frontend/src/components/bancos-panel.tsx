@@ -2,6 +2,8 @@
 
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import { bancosApi, type Banco } from "@/lib/api";
+import { formatoQuetzales } from "@/lib/formato";
+import { BancoHistorial } from "./banco-historial";
 import { useConfirmar } from "./confirmar-dialogo";
 import { ExportarBoton } from "./exportar-boton";
 import { reporteBancos } from "@/lib/reportes";
@@ -21,6 +23,10 @@ export function BancosPanel() {
   const [editando, setEditando] = useState<Banco | null>(null);
   const [nombre, setNombre] = useState("");
   const [cuenta, setCuenta] = useState("");
+  const [abierto, setAbierto] = useState<string | null>(null);
+  const conHistorial = bancos.find((b) => b.id === abierto);
+  const conSaldo = bancos.filter((b) => b.saldo !== null);
+  const totalSaldos = conSaldo.reduce((c, b) => c + Math.round((b.saldo ?? 0) * 100), 0) / 100;
 
   const cargar = useCallback(async () => {
     try {
@@ -113,7 +119,7 @@ export function BancosPanel() {
   async function eliminar(b: Banco) {
     const ok = await confirmar({
       titulo: `Eliminar el banco ${b.nombre}`,
-      mensaje: "Se borrará para siempre y no se puede deshacer. Si ya tiene notas de entrada no se podrá eliminar: desactívalo en su lugar.",
+      mensaje: "Se borrará para siempre y no se puede deshacer. Si ya tiene pedidos, cobros o movimientos no se podrá eliminar: desactívalo en su lugar.",
       confirmar: "Eliminar",
       peligro: true,
     });
@@ -169,7 +175,7 @@ export function BancosPanel() {
         </section>
       )}
 
-      <section className="flex flex-col gap-3">
+      <section className="flex min-w-0 flex-col gap-3">
         {exito && (
           <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{exito}</p>
         )}
@@ -184,10 +190,10 @@ export function BancosPanel() {
           <table className="w-full text-left text-sm">
             <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
               <tr>
-                <th className="px-4 py-3">Banco</th>
-                <th className="px-4 py-3">Cuenta</th>
+                <th className="px-4 py-3">Banco y cuenta</th>
+                <th className="px-4 py-3 text-right">Saldo</th>
                 <th className="px-4 py-3">Estado</th>
-                {puedeGestionar && <th className="px-4 py-3" />}
+                <th className="px-4 py-3" />
               </tr>
             </thead>
             <tbody>
@@ -202,8 +208,13 @@ export function BancosPanel() {
               ) : (
                 bancos.map((b) => (
                   <tr key={b.id} className={`border-b border-stone-100 last:border-0 ${b.activo ? "" : "text-stone-400"} ${editando?.id === b.id ? "bg-amber-50" : ""}`}>
-                    <td className="px-4 py-3 font-medium">{b.nombre}</td>
-                    <td className="px-4 py-3 font-mono text-stone-700">{b.cuenta || <span className="font-sans text-stone-400">Sin cuenta</span>}</td>
+                    <td className="px-4 py-3">
+                      <div className="font-medium">{b.nombre}</div>
+                      <div className={`text-xs whitespace-nowrap text-stone-500 ${b.cuenta ? "font-mono" : ""}`}>{b.cuenta || "Sin cuenta"}</div>
+                    </td>
+                    <td className={`px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums ${b.saldo !== null && b.saldo < 0 ? "text-red-700" : ""}`}>
+                      {b.saldo === null ? <span className="font-normal text-stone-400">Sin anotar</span> : formatoQuetzales(b.saldo)}
+                    </td>
                     <td className="px-4 py-3">
                       {b.activo ? (
                         <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Activo</span>
@@ -211,30 +222,50 @@ export function BancosPanel() {
                         <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-600">Desactivado</span>
                       )}
                     </td>
-                    {puedeGestionar && (
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <div className="flex justify-end gap-3">
-                          <button onClick={() => empezarEdicion(b)} className="text-xs font-medium text-stone-800 hover:underline">
-                            Editar
-                          </button>
-                          <button onClick={() => alternarActivo(b)} className="text-xs text-stone-500 hover:underline">
-                            {b.activo ? "Desactivar" : "Activar"}
-                          </button>
-                          {puedeEliminar && (
-                            <button onClick={() => eliminar(b)} className="text-xs text-red-600 hover:underline">
-                              Eliminar
+                    <td className="px-4 py-3 text-right">
+                      <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 whitespace-nowrap">
+                        <button onClick={() => setAbierto(b.id)} className="text-xs font-medium text-amber-700 hover:underline">
+                          Ver historial
+                        </button>
+                        {puedeGestionar && (
+                          <>
+                            <button onClick={() => empezarEdicion(b)} className="text-xs font-medium text-stone-800 hover:underline">
+                              Editar
                             </button>
-                          )}
-                        </div>
-                      </td>
-                    )}
+                            <button onClick={() => alternarActivo(b)} className="text-xs text-stone-500 hover:underline">
+                              {b.activo ? "Desactivar" : "Activar"}
+                            </button>
+                            {puedeEliminar && (
+                              <button onClick={() => eliminar(b)} className="text-xs text-red-600 hover:underline">
+                                Eliminar
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))
               )}
             </tbody>
+            {conSaldo.length > 1 && (
+              <tfoot className="border-t border-stone-200 bg-stone-50 font-medium">
+                <tr>
+                  <td className="px-4 py-3">Total en bancos</td>
+                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{formatoQuetzales(totalSaldos)}</td>
+                  <td colSpan={2} />
+                </tr>
+              </tfoot>
+            )}
           </table>
         </div>
       </section>
+
+      {conHistorial && (
+        <div className="min-w-0 lg:col-span-2">
+          <BancoHistorial key={conHistorial.id} banco={conHistorial} puedeRegistrar={puedeGestionar} puedeAnular={puedeEliminar} onCambio={cargar} onCerrar={() => setAbierto(null)} />
+        </div>
+      )}
     </div>
   );
 }

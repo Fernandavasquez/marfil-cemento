@@ -27,10 +27,6 @@ export class BancosService {
     return this.guardar(this.bancosRepo.create({ ...dto, nombre, cuenta: dto.cuenta.trim() }));
   }
 
-  findAll(): Promise<Banco[]> {
-    return this.bancosRepo.find({ order: { nombre: 'ASC' } });
-  }
-
   async findOne(id: string): Promise<Banco> {
     const banco = await this.bancosRepo.findOneBy({ id });
     if (!banco) throw new NotFoundException(`Banco ${id} no encontrado`);
@@ -58,7 +54,7 @@ export class BancosService {
         (error.driverError as { code?: string }).code === PG_FOREIGN_KEY_VIOLATION
       ) {
         throw new ConflictException(
-          `No se puede eliminar ${banco.nombre}: tiene notas de entrada. Desactívalo en su lugar.`,
+          `No se puede eliminar ${banco.nombre}: ya tiene pedidos, cobros o movimientos. Desactívalo en su lugar.`,
         );
       }
       throw error;

@@ -364,7 +364,47 @@ export interface Banco {
   /** Número de cuenta; se propone al registrar un pedido con este banco. */
   cuenta: string;
   activo: boolean;
+  /** Dinero en la cuenta. Null mientras no se ha anotado. */
+  saldo: number | null;
 }
+
+/** Lo que se anota a mano; "saldo" pone la cuenta exactamente en ese monto. */
+export type TipoMovimientoManual = "saldo" | "deposito" | "retiro";
+
+/** Un cambio del saldo de una cuenta: lo anotado a mano, un pedido pagado o un cobro que entró. */
+export interface MovimientoBanco {
+  id: string;
+  tipo: TipoMovimientoManual | "pedido" | "cobro";
+  /** AAAA-MM-DD */
+  fecha: string;
+  creadoEn: string;
+  monto: number;
+  /** Número de pedido, factura o salida. */
+  documento: string | null;
+  detalle: string | null;
+  usuario: string | null;
+  anulado: boolean;
+  motivoAnulacion: string | null;
+  /** Lo que subió (+) o bajó (−) el saldo. */
+  cambio: number | null;
+  /** Saldo después del movimiento. */
+  saldo: number | null;
+}
+
+export interface HistorialBanco {
+  banco: Banco;
+  saldoAnterior: number | null;
+  saldoFinal: number | null;
+  /** Del más antiguo al más reciente. */
+  movimientos: MovimientoBanco[];
+}
+
+export const textoMovimientoBanco = (m: MovimientoBanco) =>
+  m.tipo === "pedido"
+    ? `Pago del pedido ${m.documento}`
+    : m.tipo === "cobro"
+      ? `Cobro de ${m.documento}`
+      : { saldo: "Saldo anotado", deposito: "Depósito", retiro: "Retiro" }[m.tipo];
 
 export interface DatosBanco {
   nombre: string;
@@ -384,6 +424,20 @@ export const bancosApi = {
       body: JSON.stringify(data),
     }),
   eliminar: (id: string) => request<void>(`/bancos/${id}`, { method: "DELETE" }),
+  historial: (id: string, filtro: { desde?: string; hasta?: string }) => {
+    const params = new URLSearchParams(Object.entries(filtro).filter(([, v]) => v) as [string, string][]).toString();
+    return request<HistorialBanco>(`/bancos/${id}/movimientos${params ? `?${params}` : ""}`);
+  },
+  registrarMovimiento: (id: string, data: { tipo: TipoMovimientoManual; fecha: string; monto: number; concepto?: string }) =>
+    request<{ id: string }>(`/bancos/${id}/movimientos`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  anularMovimiento: (id: string, movimientoId: string, motivo: string) =>
+    request<{ id: string }>(`/bancos/${id}/movimientos/${movimientoId}/anular`, {
+      method: "POST",
+      body: JSON.stringify({ motivo }),
+    }),
 };
 
 export interface Cliente {

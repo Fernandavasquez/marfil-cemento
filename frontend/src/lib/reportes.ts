@@ -2,6 +2,9 @@
 import {
   textoFormaPago,
   type Banco,
+  type HistorialBanco,
+  type MovimientoBanco,
+  textoMovimientoBanco,
   type Cliente,
   type ClienteResumen,
   type ProductoResumen,
@@ -147,7 +150,29 @@ export function reporteBancos(bancos: Banco[]): Reporte<Banco> {
       columnas: [
         { titulo: "Banco", valor: (b) => b.nombre, ancho: 30 },
         { titulo: "Cuenta", valor: (b) => b.cuenta, ancho: 30 },
+        { titulo: "Saldo", valor: (b) => b.saldo, tipo: "dinero", ancho: 18 },
         { titulo: "Estado", valor: (b) => (b.activo ? "Activo" : "Desactivado"), ancho: 13 },
+      ],
+    },
+  };
+}
+
+/** Del más antiguo al más reciente, como un estado de cuenta. */
+export function reporteHistorialBanco(h: HistorialBanco, filtros: string[]): Reporte<MovimientoBanco> {
+  const q = (v: number | null) => (v === null ? "Sin anotar" : formatoQuetzales(v));
+  return {
+    titulo: `Historial de ${h.banco.nombre}`,
+    archivo: "historial-banco",
+    filtros: [`Cuenta: ${h.banco.cuenta}`, ...filtros, `Saldo anterior: ${q(h.saldoAnterior)}`, `Saldo final: ${q(h.saldoFinal)}`],
+    excel: {
+      filas: h.movimientos,
+      columnas: [
+        { titulo: "Fecha", valor: (m) => formatoDia(m.fecha), ancho: 13 },
+        { titulo: "Movimiento", valor: (m) => textoMovimientoBanco(m), ancho: 28 },
+        { titulo: "Detalle", valor: (m) => [m.detalle, m.anulado ? `Anulado: ${m.motivoAnulacion ?? ""}` : null].filter(Boolean).join(" · "), ancho: 36 },
+        { titulo: "Registró", valor: (m) => m.usuario, ancho: 20 },
+        { titulo: "Cambio", valor: (m) => m.cambio, tipo: "dinero", ancho: 16 },
+        { titulo: "Saldo", valor: (m) => m.saldo, tipo: "dinero", ancho: 16 },
       ],
     },
   };

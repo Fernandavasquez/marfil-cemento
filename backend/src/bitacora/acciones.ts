@@ -15,6 +15,8 @@ export const ACCIONES: Record<string, Accion> = {
   'POST /bancos': { modulo: 'Bancos', accion: 'Agregó un banco' },
   'PATCH /bancos/:id': { modulo: 'Bancos', accion: 'Editó un banco' },
   'DELETE /bancos/:id': { modulo: 'Bancos', accion: 'Eliminó un banco' },
+  'POST /bancos/:id/movimientos': { modulo: 'Bancos', accion: 'Anotó un movimiento de banco' },
+  'POST /bancos/:id/movimientos/:movimientoId/anular': { modulo: 'Bancos', accion: 'Anuló un movimiento de banco' },
   'POST /categorias': { modulo: 'Categorías', accion: 'Creó una categoría' },
   'PATCH /categorias/:id': { modulo: 'Categorías', accion: 'Editó una categoría' },
   'DELETE /categorias/:id': { modulo: 'Categorías', accion: 'Eliminó una categoría' },
@@ -69,6 +71,7 @@ export function referenciaDe(clave: string, respuesta: Datos, cuerpo: Datos, par
     const f = (r.factura ?? {}) as Record<string, unknown>;
     return [q(r.monto), `factura ${factura(f)}`, nombreDe(f.cliente)].filter(Boolean).join(' · ');
   }
+  if (clave.includes('/bancos/:id/movimientos')) return [texto(r.nombre), texto(r.tipo), q(r.monto)].filter(Boolean).join(' · ');
   if (clave.includes('/facturas')) return [`Factura ${factura(r)}`, nombreDe(r.cliente), q(r.total)].filter(Boolean).join(' · ');
   if (clave.includes('/notas-entrada')) return texto(r.numeroPedido) ? `Pedido ${texto(r.numeroPedido)}` : '';
   if (clave.includes('/salidas')) {

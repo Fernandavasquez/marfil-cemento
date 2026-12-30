@@ -3,7 +3,7 @@ import { RolUsuario, type Usuario } from '../usuarios/entities/usuario.entity.js
 
 @Policy()
 export class BancoPolicy {
-  /** Ver los bancos y sus cantidades: admin, secretaria y caja. */
+  /** Ver los bancos, su saldo y su historial: admin, secretaria y caja. */
   ver(usuario: Usuario | null) {
     return (
       usuario?.rol === RolUsuario.ADMIN ||
@@ -12,9 +12,14 @@ export class BancoPolicy {
     );
   }
 
-  /** Crear, editar y activar/desactivar: admin y secretaria. */
+  /** Crear, editar, activar/desactivar y anotar saldo, depósitos o retiros: admin y secretaria. */
   gestionar(usuario: Usuario | null) {
     return usuario?.rol === RolUsuario.ADMIN || usuario?.rol === RolUsuario.SECRETARIA;
+  }
+
+  /** Anular un movimiento anotado a mano: solo admin. */
+  anularMovimiento(usuario: Usuario | null) {
+    return usuario?.rol === RolUsuario.ADMIN;
   }
 
   /** Eliminar: solo admin. */

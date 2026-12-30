@@ -21,6 +21,7 @@ import {
   type Producto,
   type Unidad,
 } from "./api";
+import { diasRestantes, textoProductos, vencimientoAbasto } from "./abasto";
 import type { Reporte } from "./exportar";
 import { pendienteLinea, textoFacturaSalida, textoPagado, textoPagoSalida } from "./salida";
 import { formatoCantidad, formatoDia, formatoFactura, formatoFecha, formatoNit, formatoPrecio, formatoQuetzales, formatoSalida } from "./formato";
@@ -111,6 +112,34 @@ export function reporteNotas(
   };
 }
 
+
+/** Las mismas columnas que la hoja de "Reporte de abasto". */
+export function reporteAbasto(notas: NotaEntrada[], hoy: string, filtros: string[]): Reporte<NotaEntrada> {
+  const dia = (f: string | null) => (f ? formatoDia(f) : null);
+  return {
+    titulo: "Reporte de abasto",
+    archivo: "reporte-abasto",
+    filtros,
+    excel: {
+      filas: notas,
+      columnas: [
+        { titulo: "Fecha de solicitud", valor: (n) => formatoDia(n.fechaPedido), ancho: 13 },
+        { titulo: "N.º autorización", valor: (n) => n.autorizacion, ancho: 20 },
+        { titulo: "Fecha de factura", valor: (n) => dia(n.facturaFecha), ancho: 13 },
+        { titulo: "N.º de factura", valor: (n) => n.facturaNumero, ancho: 14 },
+        { titulo: "Monto", valor: (n) => n.total, tipo: "dinero", ancho: 15, total: true },
+        { titulo: "Días de gracia", valor: (n) => (n.facturaFecha ? n.diasGracia : null), tipo: "numero", ancho: 10 },
+        { titulo: "Vencimiento", valor: (n) => dia(vencimientoAbasto(n)), ancho: 13 },
+        { titulo: "Fecha de hoy", valor: () => formatoDia(hoy), ancho: 13 },
+        { titulo: "Días restantes", valor: (n) => (n.pagadoEn ? null : diasRestantes(n, hoy)), tipo: "numero", ancho: 10 },
+        { titulo: "Producto", valor: (n) => textoProductos(n), ancho: 30 },
+        { titulo: "N.º pedido", valor: (n) => n.numeroPedido, ancho: 13 },
+        { titulo: "Fecha de pago", valor: (n) => dia(n.pagoFecha), ancho: 13 },
+        { titulo: "Interés", valor: (n) => n.pagoInteres, tipo: "dinero", ancho: 13, total: true },
+      ],
+    },
+  };
+}
 
 export function reporteMateriaPrima(productos: Producto[], filtros: string[]): Reporte<Producto> {
   return {

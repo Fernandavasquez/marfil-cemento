@@ -2,7 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { notasEntradaApi, type NotaEntrada } from "@/lib/api";
-import { formatoQuetzales, hoyLocal } from "@/lib/formato";
+import { diasGraciaPropuestos, vencimientoAbasto } from "@/lib/abasto";
+import { formatoDia, formatoQuetzales, hoyLocal } from "@/lib/formato";
 
 interface Props {
   nota: NotaEntrada;
@@ -16,6 +17,8 @@ export function FacturarDialogo({ nota, onCerrar, onGuardado }: Props) {
   const [numeroFactura, setNumeroFactura] = useState("");
   const [numeroSap, setNumeroSap] = useState("");
   const [fechaFactura, setFechaFactura] = useState(hoyLocal);
+  const esAbasto = nota.formaPago === "abasto";
+  const [dias, setDias] = useState(() => String(diasGraciaPropuestos(nota)));
   const [observaciones, setObservaciones] = useState("");
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,6 +36,7 @@ export function FacturarDialogo({ nota, onCerrar, onGuardado }: Props) {
         numeroFactura: numeroFactura.trim(),
         numeroSap: numeroSap.trim() || undefined,
         fechaFactura,
+        diasGracia: esAbasto ? Number(dias) : undefined,
         observaciones: observaciones.trim() || undefined,
       });
       onGuardado(actualizada);
@@ -113,6 +117,17 @@ export function FacturarDialogo({ nota, onCerrar, onGuardado }: Props) {
               className={input}
             />
           </label>
+          {esAbasto && (
+            <label className={etiqueta}>
+              Días de gracia
+              <input type="number" required min={0} max={365} step={1} value={dias} onChange={(e) => setDias(e.target.value)} className={input} />
+            </label>
+          )}
+          {esAbasto && dias && fechaFactura && (
+            <p className="self-end pb-2 text-sm text-stone-600">
+              Vence el <strong className="text-stone-800">{formatoDia(vencimientoAbasto({ facturaFecha: fechaFactura, diasGracia: Number(dias) })!)}</strong>
+            </p>
+          )}
         </div>
         <label className={etiqueta}>
           Observaciones (opcional)

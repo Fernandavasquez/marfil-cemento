@@ -20,7 +20,8 @@ import {
   type RolUsuario,
   type Salida,
 } from "@/lib/api";
-import { formatoCantidad, formatoDia, formatoQuetzales, formatoSalida } from "@/lib/formato";
+import { DIAS_AVISO, diasRestantes } from "@/lib/abasto";
+import { formatoCantidad, formatoDia, formatoQuetzales, formatoSalida, hoyLocal } from "@/lib/formato";
 import { GraficasVentas } from "./graficas-ventas";
 import { LogoEmpresa } from "./logo-empresa";
 import { useUsuario } from "./sesion";
@@ -119,6 +120,16 @@ export function InicioPanel() {
   }
   if ((rol === "admin" || rol === "secretaria" || rol === "caja") && porFacturar.length) {
     avisos.push({ texto: `${porFacturar.length} pedido${porFacturar.length === 1 ? "" : "s"} sin factura de Cementos Progreso`, detalle: formatoQuetzales(sumar(porFacturar.map((n) => n.total))), href: "/facturacion", tono: "azul" });
+  }
+  const abastoUrgente = notas?.filter((n) => n.formaPago === "abasto" && n.facturadoEn && !n.pagadoEn && diasRestantes(n, hoyLocal())! <= DIAS_AVISO) ?? [];
+  if ((rol === "admin" || rol === "secretaria" || rol === "caja") && abastoUrgente.length) {
+    const vencidos = abastoUrgente.filter((n) => diasRestantes(n, hoyLocal())! < 0).length;
+    avisos.push({
+      texto: `${abastoUrgente.length} pago${abastoUrgente.length === 1 ? "" : "s"} de abasto ${vencidos === abastoUrgente.length ? (vencidos === 1 ? "vencido" : "vencidos") : vencidos ? "vencidos o por vencer" : "por vencer"}`,
+      detalle: formatoQuetzales(sumar(abastoUrgente.map((n) => n.total))),
+      href: "/pagos-abasto",
+      tono: vencidos ? "rojo" : "ambar",
+    });
   }
   if (datos?.resumen && datos.resumen.montoPorFacturar > 0) {
     const n = datos.resumen.clientes.filter((c) => c.montoPorFacturar > 0).length;

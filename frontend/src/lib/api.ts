@@ -127,6 +127,7 @@ export interface NotaEntrada {
   total: number;
   formaPago: FormaPago;
   banco: string;
+  bancoId: string | null;
   cuenta: string | null;
   autorizacion: string;
   estado: EstadoNotaEntrada;
@@ -144,6 +145,15 @@ export interface NotaEntrada {
   facturaObservaciones: string | null;
   facturadoEn: string | null;
   facturadoPor: UsuarioResumen | null;
+  /** Abasto: días para pagar desde la fecha de la factura. */
+  diasGracia: number;
+  /** Abasto: AAAA-MM-DD en que se pagó. */
+  pagoFecha: string | null;
+  pagoBanco: Pick<Banco, "id" | "nombre"> | null;
+  pagoInteres: number | null;
+  pagoReferencia: string | null;
+  pagadoEn: string | null;
+  pagadoPor: UsuarioResumen | null;
   creadoEn: string;
 }
 
@@ -175,6 +185,8 @@ export interface DatosRecogida {
 export interface DatosFactura {
   numeroFactura: string;
   numeroSap?: string;
+  /** Solo abasto. */
+  diasGracia?: number;
   /** AAAA-MM-DD */
   fechaFactura: string;
   observaciones?: string;
@@ -320,6 +332,21 @@ export const notasEntradaApi = {
     request<NotaEntrada>(`/notas-entrada/${id}/facturar`, {
       method: "POST",
       body: JSON.stringify(data),
+    }),
+  pagar: (id: string, data: { fecha: string; bancoId: string; interes?: number; referencia?: string }) =>
+    request<NotaEntrada>(`/notas-entrada/${id}/pago`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  anularPago: (id: string, motivo: string) =>
+    request<NotaEntrada>(`/notas-entrada/${id}/pago/anular`, {
+      method: "POST",
+      body: JSON.stringify({ motivo }),
+    }),
+  cambiarDiasGracia: (id: string, diasGracia: number) =>
+    request<NotaEntrada>(`/notas-entrada/${id}/dias-gracia`, {
+      method: "PATCH",
+      body: JSON.stringify({ diasGracia }),
     }),
   deshacerFactura: (id: string) =>
     request<NotaEntrada>(`/notas-entrada/${id}/factura`, { method: "DELETE" }),

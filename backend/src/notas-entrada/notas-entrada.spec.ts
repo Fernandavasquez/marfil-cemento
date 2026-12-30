@@ -314,6 +314,45 @@ describe('NotasEntradaService.facturar', () => {
   });
 });
 
+describe('NotasEntradaService: pago de abasto', () => {
+  const usuario = { id: 'u' } as Usuario;
+  const pago = { fecha: '2026-12-10', bancoId: 'b' };
+  const facturada = { id: 'n1', numeroPedido: '0112', formaPago: FormaPago.ABASTO, facturadoEn: new Date(), facturaFecha: '2026-12-05', pagadoEn: null, pagoFecha: null };
+  const crear = (cambios: object = {}, cerrado = false) => {
+    const nota = { ...facturada, ...cambios };
+    const manager = { findOne: vi.fn().mockResolvedValue(nota), update: vi.fn(), query: vi.fn().mockResolvedValue(cerrado ? [1] : []) };
+    const repo = { findOne: vi.fn().mockResolvedValue(nota), update: vi.fn(), manager: { transaction: (fn: (m: unknown) => unknown) => fn(manager) } };
+    const bancos = { paraPedido: vi.fn() };
+    return { manager, repo, bancos, service: new NotasEntradaService(repo as unknown as Repository<NotaEntrada>, {} as ProductosService, bancos as unknown as BancosService, {} as InventarioService) };
+  };
+
+  it('guarda el pago con su banco e interés', async () => {
+    const { service, manager, bancos } = crear();
+    await service.pagar('n1', { ...pago, interes: 12.5 }, usuario);
+    expect(bancos.paraPedido).toHaveBeenCalledWith(manager, 'b');
+    expect(manager.update.mock.calls[0][2]).toMatchObject({ pagoFecha: '2026-12-10', pagoBancoId: 'b', pagoInteres: 12.5, pagadoPor: { id: 'u' } });
+  });
+
+  it('solo paga abastos facturados, una vez, no antes de la factura ni en un mes cerrado', async () => {
+    const intento = (cambios: object, dto = pago, cerrado = false) => crear(cambios, cerrado).service.pagar('n1', dto, usuario);
+    await expect(intento({ formaPago: FormaPago.NOTA_CREDITO })).rejects.toThrow(/no es por abasto/);
+    await expect(intento({ facturadoEn: null })).rejects.toThrow(/aún no tiene factura/);
+    await expect(intento({ pagadoEn: new Date() })).rejects.toThrow(/ya está pagado/);
+    await expect(intento({}, { ...pago, fecha: '2026-12-04' })).rejects.toThrow(/anterior/);
+    await expect(intento({}, pago, true)).rejects.toThrow(/cerrado/);
+  });
+
+  it('pagado no deja quitar la factura ni cambiar los días; al quitar el pago queda pendiente', async () => {
+    const { service, manager, repo } = crear({ pagadoEn: new Date(), pagoFecha: '2026-12-10' });
+    await expect(service.deshacerFactura('n1')).rejects.toThrow(/quita primero el pago/);
+    expect(repo.update).not.toHaveBeenCalled();
+    await expect(service.cambiarDiasGracia('n1', 45)).rejects.toThrow(/ya está pagado/);
+    await service.anularPago('n1', 'error');
+    expect(manager.update.mock.calls[0][2]).toMatchObject({ pagadoEn: null, pagoBancoId: null });
+    await expect(crear().service.anularPago('n1', 'error')).rejects.toThrow(/no está pagado/);
+  });
+});
+
 describe('NotaEntradaPolicy (facturación)', () => {
   const policy = new NotaEntradaPolicy();
   const con = (rol: RolUsuario) => ({ rol }) as Usuario;

@@ -22,12 +22,12 @@ export class NotaEntradaPolicy {
     return tieneRol(usuario, RolUsuario.ADMIN, RolUsuario.SECRETARIA);
   }
 
-  /** Marcar un pedido liberado como facturado: secretaria y administrador. */
+  /** Marcar un pedido liberado como facturado y pagar el abasto: secretaria y administrador. */
   facturar(usuario: Usuario | null) {
     return tieneRol(usuario, RolUsuario.ADMIN, RolUsuario.SECRETARIA);
   }
 
-  /** Deshacer una factura marcada por error: solo el administrador. */
+  /** Deshacer una factura o un pago de abasto marcado por error: solo el administrador. */
   deshacerFactura(usuario: Usuario | null) {
     return tieneRol(usuario, RolUsuario.ADMIN);
   }

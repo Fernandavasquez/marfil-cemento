@@ -1,5 +1,6 @@
 /** Ficha de un pedido (nota de entrada): su kárdex y sus descargas en PDF y Excel. */
 import { textoFormaPago, type LineaNotaEntrada, type MovimientoInventario, type NotaEntrada } from "./api";
+import { vencimientoAbasto } from "./abasto";
 import { exportarExcel } from "./exportar";
 import { descargarFichaPdf } from "./ficha-pdf";
 import { formatoCantidad, formatoDia, formatoFecha, formatoPrecio, formatoQuetzales } from "./formato";
@@ -57,6 +58,11 @@ export function datosPedido(n: NotaEntrada): [string, string][] {
   if (n.facturadoEn) {
     datos.push(["Factura", `${n.facturaNumero ?? ""}${n.facturaFecha ? ` · ${formatoDia(n.facturaFecha)}` : ""}`]);
     if (n.facturaSap) datos.push(["SAP", n.facturaSap]);
+    const vence = vencimientoAbasto(n);
+    if (n.formaPago === "abasto" && vence) {
+      datos.push(["Vencimiento", `${formatoDia(vence)} · ${n.diasGracia} días de gracia`]);
+      datos.push(["Pago", n.pagoFecha ? `${formatoDia(n.pagoFecha)} · ${n.pagoBanco?.nombre ?? ""}${n.pagoInteres ? ` · Interés ${formatoQuetzales(n.pagoInteres)}` : ""}` : "Pendiente"]);
+    }
     if (n.facturaObservaciones) datos.push(["Observaciones de la factura", n.facturaObservaciones]);
   }
   return datos;

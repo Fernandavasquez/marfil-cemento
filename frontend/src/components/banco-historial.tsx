@@ -84,7 +84,7 @@ export function BancoHistorial({
       {saldo === null && (
         <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {puedeRegistrar
-            ? "Anota cuánto hay hoy en la cuenta con el botón «Poner el saldo». Desde ahí se lleva solo con los pedidos, los cobros y lo que registres."
+            ? "Anota cuánto hay hoy en la cuenta con el botón «Poner el saldo». Desde ahí se lleva solo con los pagos de pedidos, los cobros y lo que registres."
             : "Todavía no se ha anotado cuánto hay en esta cuenta."}
         </p>
       )}
@@ -308,8 +308,8 @@ export function MovimientoDialogo({ banco, saldo, esSaldo, onCerrar, onGuardado 
         </div>
         <p className="text-xs text-stone-500">
           {esSaldo
-            ? "Escribe lo que dice el banco. Los pedidos y cobros registrados hasta ahora ya cuentan como incluidos; los siguientes lo irán cambiando."
-            : "Los pedidos y los cobros por depósito o transferencia entran solos: no los anotes aquí."}
+            ? "Escribe lo que dice el banco. Los pagos y cobros registrados hasta ahora ya cuentan como incluidos; los siguientes lo irán cambiando."
+            : "Los pagos de abasto, los pedidos por nota de crédito y los cobros por depósito o transferencia entran solos: no los anotes aquí."}
         </p>
         {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
         <Botones onCerrar={onCerrar} disabled={guardando || !monto || (!esSaldo && (valor <= 0 || !concepto.trim()))} texto={guardando ? "Guardando…" : "Guardar"} />

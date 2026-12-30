@@ -22,13 +22,15 @@ import type { CreateNotaEntradaDto, LineaNotaEntradaDto } from './dto/create-not
 import type { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import type { FiltroNotasDto } from './dto/filtro-notas.dto.js';
 import type { LiberarNotaDto } from './dto/liberar-nota.dto.js';
+import type { PagarAbastoDto } from './dto/pago-abasto.dto.js';
 import type { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaLinea } from './entities/nota-entrada-linea.entity.js';
 import { calcularSubtotal, calcularTotal } from '../common/dinero.js';
+import { exigirMesAbierto } from '../common/cierres.js';
 import { hoyGuatemala, validarFecha } from '../common/fechas.js';
 import { TipoMovimiento } from '../inventario/entities/movimiento-inventario.entity.js';
 import { InventarioService } from '../inventario/inventario.service.js';
-import { EstadoNotaEntrada, NotaEntrada } from './entities/nota-entrada.entity.js';
+import { EstadoNotaEntrada, FormaPago, NotaEntrada } from './entities/nota-entrada.entity.js';
 
 const PG_UNIQUE_VIOLATION = '23505';
 
@@ -181,6 +183,7 @@ export class NotasEntradaService {
         facturaSap: dto.numeroSap?.trim() || null,
         facturaFecha: dto.fechaFactura,
         facturaObservaciones: dto.observaciones?.trim() || null,
+        ...(dto.diasGracia === undefined ? {} : { diasGracia: dto.diasGracia }),
         facturadoEn: new Date(),
         facturadoPor: { id: usuario.id },
       },
@@ -194,8 +197,9 @@ export class NotasEntradaService {
   /** Quita la factura de un pedido (si se marcó por error); vuelve a "Por facturar". */
   async deshacerFactura(id: string): Promise<NotaEntrada> {
     const nota = await this.findOne(id);
+    if (nota.pagadoEn) throw new ConflictException(`La factura del pedido ${nota.numeroPedido} ya está pagada: quita primero el pago`);
     const resultado = await this.notasRepo.update(
-      { id, facturadoEn: Not(IsNull()) },
+      { id, facturadoEn: Not(IsNull()), pagadoEn: IsNull() },
       {
         facturaNumero: null,
         facturaSap: null,
@@ -209,6 +213,65 @@ export class NotasEntradaService {
       throw new ConflictException(`El pedido ${nota.numeroPedido} no está facturado`);
     }
     return this.findOne(id);
+  }
+
+  /** Registra el pago de la factura de un pedido por abasto. Desde aquí baja el saldo del banco. */
+  async pagar(id: string, dto: PagarAbastoDto, usuario: Usuario): Promise<NotaEntrada> {
+    validarFecha(dto.fecha, 'del pago');
+    await this.notasRepo.manager.transaction(async (manager) => {
+      const nota = await this.bloquearAbasto(manager, id);
+      if (!nota.facturadoEn) throw new ConflictException(`El pedido ${nota.numeroPedido} aún no tiene factura: anótala antes de pagarla`);
+      if (nota.pagadoEn) throw new ConflictException(`El pedido ${nota.numeroPedido} ya está pagado`);
+      if (nota.facturaFecha && dto.fecha < nota.facturaFecha) {
+        throw new BadRequestException('La fecha del pago no puede ser anterior a la de la factura');
+      }
+      await exigirMesAbierto(manager, dto.fecha, 'registrar pagos de abasto en él');
+      await this.bancos.paraPedido(manager, dto.bancoId);
+      await manager.update(NotaEntrada, { id }, {
+        pagoFecha: dto.fecha,
+        pagoBancoId: dto.bancoId,
+        pagoInteres: dto.interes || null,
+        pagoReferencia: dto.referencia?.trim() || null,
+        pagadoEn: new Date(),
+        pagadoPor: { id: usuario.id },
+      });
+    });
+    return this.findOne(id);
+  }
+
+  /** Quita el pago: el abasto vuelve a quedar pendiente y el dinero regresa al saldo del banco. */
+  async anularPago(id: string, motivo: string): Promise<NotaEntrada> {
+    if (!motivo.trim()) throw new BadRequestException('Escribe el motivo');
+    await this.notasRepo.manager.transaction(async (manager) => {
+      const nota = await this.bloquearAbasto(manager, id);
+      if (!nota.pagadoEn) throw new ConflictException(`El pedido ${nota.numeroPedido} no está pagado`);
+      if (nota.pagoFecha) await exigirMesAbierto(manager, nota.pagoFecha, 'quitar sus pagos de abasto');
+      await manager.update(NotaEntrada, { id }, {
+        pagoFecha: null,
+        pagoBancoId: null,
+        pagoInteres: null,
+        pagoReferencia: null,
+        pagadoEn: null,
+        pagadoPor: null,
+      });
+    });
+    return this.findOne(id);
+  }
+
+  async cambiarDiasGracia(id: string, diasGracia: number): Promise<NotaEntrada> {
+    await this.notasRepo.manager.transaction(async (manager) => {
+      const nota = await this.bloquearAbasto(manager, id);
+      if (nota.pagadoEn) throw new ConflictException(`El pedido ${nota.numeroPedido} ya está pagado`);
+      await manager.update(NotaEntrada, { id }, { diasGracia });
+    });
+    return this.findOne(id);
+  }
+
+  private async bloquearAbasto(manager: EntityManager, id: string): Promise<NotaEntrada> {
+    const nota = await manager.findOne(NotaEntrada, { where: { id }, lock: { mode: 'pessimistic_write' }, loadEagerRelations: false });
+    if (!nota) throw new NotFoundException(`Nota de entrada ${id} no encontrada`);
+    if (nota.formaPago !== FormaPago.ABASTO) throw new ConflictException(`El pedido ${nota.numeroPedido} no es por abasto`);
+    return nota;
   }
 
   /** Elimina un pedido pendiente. */

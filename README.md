@@ -49,7 +49,7 @@ npm run dev                       # http://localhost:3000
 
 ## Notas de entrada
 
-Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Al elegir el banco se propone su número de cuenta, y el total del pedido se resta de su saldo. Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturas de compra** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
+Registran los pedidos hechos a Cementos Progreso: número de pedido, **fecha del pedido** (no futura), lugar de entrega, **una o varias materias primas** (cada una con cantidad, precio c/u y subtotal) y forma de pago (**Abasto** o **Nota de crédito**, con banco, cuenta y autorización). Al elegir el banco se propone su número de cuenta. El total de un pedido por nota de crédito se resta del saldo del banco al registrarlo; el de **abasto**, hasta que se paga su factura en **Pagos de abasto** (vence a los días de gracia de la fecha de la factura: 15 por omisión). Los subtotales y el total del pedido los calcula el sistema; una materia prima no puede repetirse en el mismo pedido. **No modifican el inventario.** Flujo: **Pendiente → Liberado (por facturar) → Facturado**; en el menú **Facturas de compra** se anota la factura de cada pedido liberado. El listado acepta `?facturado=si|no`.
 
 1. La secretaria registra la nota; el pedido queda **pendiente**.
 2. Cuando el piloto lo recoge, el administrador busca el número de pedido en el menú **Liberar pedidos** y lo **libera** anotando **piloto, placa y destino** (los tres son obligatorios; también se guarda la fecha y quién lo liberó). Desde ahí también puede eliminar una nota pendiente.
@@ -85,7 +85,10 @@ Los montos están en quetzales (GTQ).
 | POST   | `/api/notas-entrada`  | Registrar nota de entrada (secretaria, admin) |
 | PATCH  | `/api/notas-entrada/:id` | Corregir una nota pendiente (secretaria, admin) |
 | POST   | `/api/notas-entrada/:id/liberar` | Liberar pedido `{ piloto, placa, destino }`: el piloto ya lo recogió; su materia prima se suma a la existencia (admin) |
-| POST   | `/api/notas-entrada/:id/facturar` | Marcar un pedido liberado como facturado: número, SAP (opcional) y fecha de factura (admin, secretaria) |
+| POST   | `/api/notas-entrada/:id/facturar` | Marcar un pedido liberado como facturado: número, SAP (opcional) y fecha de factura; en abasto también los días de gracia (admin, secretaria) |
+| POST   | `/api/notas-entrada/:id/pago` | Pagar la factura de un abasto: fecha, banco, interés y referencia opcionales; ahí baja el saldo del banco (admin, secretaria) |
+| POST   | `/api/notas-entrada/:id/pago/anular` | Quitar un pago registrado por error, con su motivo (admin) |
+| PATCH  | `/api/notas-entrada/:id/dias-gracia` | Cambiar los días de gracia de un abasto sin pagar (admin, secretaria) |
 | DELETE | `/api/notas-entrada/:id/factura`  | Quitar la factura marcada por error (admin) |
 | DELETE | `/api/notas-entrada/:id` | Eliminar una nota pendiente (admin) |
 | GET    | `/api/categorias`     | Listar categorías con su total de materia prima |

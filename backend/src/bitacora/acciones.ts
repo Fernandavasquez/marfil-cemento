@@ -39,6 +39,9 @@ export const ACCIONES: Record<string, Accion> = {
   'POST /notas-entrada/:id/liberar': { modulo: 'Pedidos', accion: 'Liberó un pedido' },
   'POST /notas-entrada/:id/facturar': { modulo: 'Pedidos', accion: 'Anotó la factura del pedido' },
   'DELETE /notas-entrada/:id/factura': { modulo: 'Pedidos', accion: 'Quitó la factura del pedido' },
+  'POST /notas-entrada/:id/pago': { modulo: 'Pedidos', accion: 'Pagó un abasto' },
+  'POST /notas-entrada/:id/pago/anular': { modulo: 'Pedidos', accion: 'Quitó el pago de un abasto' },
+  'PATCH /notas-entrada/:id/dias-gracia': { modulo: 'Pedidos', accion: 'Cambió los días de gracia' },
   'DELETE /notas-entrada/:id': { modulo: 'Pedidos', accion: 'Eliminó un pedido' },
   'POST /productos': { modulo: 'Materia prima', accion: 'Creó materia prima' },
   'PATCH /productos/minimos': { modulo: 'Materia prima', accion: 'Cambió existencias mínimas' },
@@ -104,6 +107,11 @@ export function detalleDe(clave: string, cuerpo: Datos): string {
   if (clave === 'POST /notas-entrada/:id/liberar') {
     partes.push(`Recogió: ${texto(cuerpo.piloto)}`, `Placa: ${texto(cuerpo.placa)}`, `Destino: ${texto(cuerpo.destino)}`);
   }
+  if (clave === 'POST /notas-entrada/:id/pago') {
+    partes.push(`Pagado el ${texto(cuerpo.fecha)}`);
+    if (Number(cuerpo.interes) > 0) partes.push(`Interés: ${q(Number(cuerpo.interes))}`);
+  }
+  if (clave.endsWith('/dias-gracia')) partes.push(`Días: ${texto(cuerpo.diasGracia)}`);
   if (clave.endsWith('/salidas/:id/factura') || clave === 'POST /salidas') {
     if (cuerpo.conFactura === false) partes.push('Sin factura');
     else if (clave !== 'POST /salidas') partes.push('Con factura');

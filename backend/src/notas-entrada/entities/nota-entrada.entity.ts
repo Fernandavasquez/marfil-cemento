@@ -70,7 +70,7 @@ export class NotaEntrada {
   @Column({ type: 'varchar', length: 40 })
   banco: string;
 
-  /** Banco del que se descontó el pago. Vacío en pedidos anteriores a este control. */
+  /** Banco elegido al hacer el pedido. En abasto el dinero sale hasta que se paga (pagoBancoId). */
   @Column({ name: 'banco_id', type: 'uuid', nullable: true })
   bancoId: string | null;
 
@@ -135,6 +135,37 @@ export class NotaEntrada {
   @ManyToOne(() => Usuario, { nullable: true, eager: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'facturado_por_id' })
   facturadoPor: Usuario | null;
+
+  /** Abasto: días para pagar, contados desde la fecha de la factura. */
+  @Column({ name: 'dias_gracia', type: 'int', default: 15 })
+  diasGracia: number;
+
+  /** Abasto: día en que se pagó la factura, AAAA-MM-DD. */
+  @Column({ name: 'pago_fecha', type: 'date', nullable: true })
+  pagoFecha: string | null;
+
+  /** Banco del que salió el pago. */
+  @Column({ name: 'pago_banco_id', type: 'uuid', nullable: true })
+  pagoBancoId: string | null;
+
+  @ManyToOne(() => Banco, { nullable: true, eager: true, onDelete: 'RESTRICT' })
+  @JoinColumn({ name: 'pago_banco_id' })
+  pagoBanco?: Banco | null;
+
+  /** Interés cobrado por pagar tarde. */
+  @Column({ name: 'pago_interes', type: 'numeric', precision: 14, scale: 2, nullable: true, transformer: decimalTransformer })
+  pagoInteres: number | null;
+
+  @Column({ name: 'pago_referencia', type: 'varchar', length: 60, nullable: true })
+  pagoReferencia: string | null;
+
+  /** Cuándo se registró el pago; si tiene valor, el abasto está pagado. */
+  @Column({ name: 'pagado_en', type: 'timestamptz', nullable: true })
+  pagadoEn: Date | null;
+
+  @ManyToOne(() => Usuario, { nullable: true, eager: true, onDelete: 'SET NULL' })
+  @JoinColumn({ name: 'pagado_por_id' })
+  pagadoPor: Usuario | null;
 
   @CreateDateColumn({ name: 'creado_en', type: 'timestamptz' })
   creadoEn: Date;

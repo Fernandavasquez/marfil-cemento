@@ -18,6 +18,7 @@ import { CreateNotaEntradaDto } from './dto/create-nota-entrada.dto.js';
 import { FacturarNotaDto } from './dto/facturar-nota.dto.js';
 import { FiltroNotasDto } from './dto/filtro-notas.dto.js';
 import { LiberarNotaDto } from './dto/liberar-nota.dto.js';
+import { AnularPagoAbastoDto, DiasGraciaDto, PagarAbastoDto } from './dto/pago-abasto.dto.js';
 import { UpdateNotaEntradaDto } from './dto/update-nota-entrada.dto.js';
 import { NotaEntradaPolicy } from './nota-entrada.policy.js';
 import { NotasEntradaService } from './notas-entrada.service.js';
@@ -77,6 +78,28 @@ export class NotasEntradaController {
   @Can(NotaEntradaPolicy, 'deshacerFactura')
   deshacerFactura(@Param('id', ParseUUIDPipe) id: string) {
     return this.notasService.deshacerFactura(id);
+  }
+
+  /** Paga la factura de un pedido por abasto: el dinero sale del banco. */
+  @Post(':id/pago')
+  @HttpCode(HttpStatus.OK)
+  @Can(NotaEntradaPolicy, 'facturar')
+  pagar(@Param('id', ParseUUIDPipe) id: string, @Body() dto: PagarAbastoDto, @CurrentUser() usuario: Usuario) {
+    return this.notasService.pagar(id, dto, usuario);
+  }
+
+  /** Quita un pago registrado por error; el motivo queda en la bitácora. */
+  @Post(':id/pago/anular')
+  @HttpCode(HttpStatus.OK)
+  @Can(NotaEntradaPolicy, 'deshacerFactura')
+  anularPago(@Param('id', ParseUUIDPipe) id: string, @Body() dto: AnularPagoAbastoDto) {
+    return this.notasService.anularPago(id, dto.motivo);
+  }
+
+  @Patch(':id/dias-gracia')
+  @Can(NotaEntradaPolicy, 'facturar')
+  cambiarDiasGracia(@Param('id', ParseUUIDPipe) id: string, @Body() dto: DiasGraciaDto) {
+    return this.notasService.cambiarDiasGracia(id, dto.diasGracia);
   }
 
   @Delete(':id')

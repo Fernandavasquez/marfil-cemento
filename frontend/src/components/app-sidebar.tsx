@@ -61,6 +61,12 @@ const GRUPOS: Grupo[] = [
         roles: ["admin", "secretaria", "caja"],
       },
       {
+        href: "/pagos-abasto",
+        texto: "Pagos de abasto",
+        icono: icono("M4 6h16a1 1 0 0 1 1 1v13H3V7a1 1 0 0 1 1-1ZM3 11h18M8 3v4M16 3v4M9 16l2 2 4-4"),
+        roles: ["admin", "secretaria", "caja"],
+      },
+      {
         href: "/inventario-notas",
         texto: "Consulta de pedidos",
         icono: icono("M4 6h16M4 12h16M4 18h10"),

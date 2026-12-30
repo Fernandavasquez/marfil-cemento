@@ -105,7 +105,10 @@ export class MovimientosBancoService {
     return banco;
   }
 
-  /** Lo anotado a mano, los pedidos que se pagaron con la cuenta y los cobros que entraron a ella. */
+  /**
+   * Lo anotado a mano, los pedidos que se pagaron con la cuenta (los de abasto, hasta que se paga
+   * su factura y con el interés) y los cobros que entraron a ella.
+   */
   private async filas(bancoId: string | null = null): Promise<FilaLibro[]> {
     const filas = (await this.bancosRepo.manager.query(
       `SELECT m.id, m.banco_id, m.tipo, to_char(m.fecha, 'YYYY-MM-DD') AS fecha, m.creado_en, m.monto,
@@ -117,7 +120,14 @@ export class MovimientosBancoService {
        SELECT n.id, n.banco_id, 'pedido', to_char(n.fecha_pedido, 'YYYY-MM-DD'), n.creado_en, n.total,
               n.numero_pedido, NULL, n.proveedor, u.nombre, false, NULL
        FROM notas_entrada n LEFT JOIN usuarios u ON u.id = n.registrado_por_id
-       WHERE n.banco_id IS NOT NULL AND ($1::uuid IS NULL OR n.banco_id = $1)
+       WHERE n.banco_id IS NOT NULL AND n.forma_pago <> 'abasto' AND ($1::uuid IS NULL OR n.banco_id = $1)
+       UNION ALL
+       SELECT n.id, n.pago_banco_id, 'pedido', to_char(n.pago_fecha, 'YYYY-MM-DD'), n.pagado_en, n.total + COALESCE(n.pago_interes, 0),
+              n.numero_pedido, NULL,
+              concat_ws(' · ', 'Abasto', 'Factura ' || n.factura_numero, 'Interés Q' || to_char(n.pago_interes, 'FM999,999,990.00'), 'N.º ' || n.pago_referencia),
+              u.nombre, false, NULL
+       FROM notas_entrada n LEFT JOIN usuarios u ON u.id = n.pagado_por_id
+       WHERE n.pagado_en IS NOT NULL AND ($1::uuid IS NULL OR n.pago_banco_id = $1)
        UNION ALL
        SELECT co.id, co.banco_id, 'cobro', to_char(co.fecha, 'YYYY-MM-DD'), co.creado_en, co.monto,
               CASE WHEN f.serie <> '' THEN f.serie || '-' || f.numero ELSE f.numero END, s.numero,

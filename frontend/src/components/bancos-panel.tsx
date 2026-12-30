@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useCallback, useEffect, useState } from "react";
+import { FormEvent, useCallback, useEffect, useRef, useState } from "react";
 import { bancosApi, type Banco } from "@/lib/api";
 import { formatoQuetzales, hoyLocal } from "@/lib/formato";
 import { CampoDinero } from "./campo-dinero";
@@ -30,7 +30,11 @@ export function BancosPanel() {
   /** Cambia al poner un saldo desde la lista, para releer el historial abierto. */
   const [version, setVersion] = useState(0);
   const [abierto, setAbierto] = useState<string | null>(null);
-  const conHistorial = bancos.find((b) => b.id === abierto);
+  /** El formulario de banco nuevo está a la vista. */
+  const [agregando, setAgregando] = useState(false);
+  const historial = useRef<HTMLDivElement>(null);
+  // Sin elegir ninguno se muestra el primero activo.
+  const conHistorial = bancos.find((b) => b.id === abierto) ?? bancos.find((b) => b.activo) ?? bancos[0];
   const conSaldo = bancos.filter((b) => b.saldo !== null);
   const totalSaldos = conSaldo.reduce((c, b) => c + Math.round((b.saldo ?? 0) * 100), 0) / 100;
 
@@ -65,6 +69,7 @@ export function BancosPanel() {
     setNombre("");
     setCuenta("");
     setSaldoInicial("");
+    setAgregando(false);
   }
 
   function empezarEdicion(b: Banco) {
@@ -155,9 +160,15 @@ export function BancosPanel() {
   const input =
     "w-full rounded-md border border-stone-300 bg-white px-3 py-2 text-sm focus:border-stone-500 focus:outline-none";
   const etiqueta = "flex flex-col gap-1 text-xs font-medium text-stone-600";
+  const conFormulario = puedeGestionar && (agregando || !!editando);
+
+  function verHistorial(b: Banco) {
+    setAbierto(b.id);
+    historial.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 
   return (
-    <div className="grid grid-cols-1 gap-8 lg:grid-cols-[22rem_1fr] lg:items-start">
+    <div className="flex flex-col gap-6">
       {dialogo}
       {poniendoSaldo && (
         <MovimientoDialogo
@@ -174,15 +185,44 @@ export function BancosPanel() {
           }}
         />
       )}
-      {puedeGestionar && (
-        <section
-          className={`rounded-xl border bg-white p-6 shadow-sm ${editando ? "border-amber-300 ring-2 ring-amber-100" : "border-stone-200"}`}
-        >
+
+      <div className="flex flex-wrap items-center gap-3">
+        {conSaldo.length > 1 && (
+          <p className="text-sm text-stone-600">
+            Total en bancos <strong className="ml-1 text-lg font-semibold text-stone-900 tabular-nums">{formatoQuetzales(totalSaldos)}</strong>
+          </p>
+        )}
+        <div className="ml-auto flex gap-2">
+          <ExportarBoton cantidad={bancos.length} reporte={() => reporteBancos(bancos)} />
+          {puedeGestionar && !conFormulario && (
+            <button
+              type="button"
+              onClick={() => {
+                limpiar();
+                setAgregando(true);
+              }}
+              className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700"
+            >
+              + Agregar banco
+            </button>
+          )}
+        </div>
+      </div>
+
+      {exito && (
+        <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{exito}</p>
+      )}
+      {error && (
+        <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
+      )}
+
+      {conFormulario && (
+        <section className="rounded-xl border border-amber-300 bg-white p-5 shadow-sm ring-2 ring-amber-100">
           <h2 className="mb-4 text-lg font-semibold">{editando ? `Editar ${editando.nombre}` : "Nuevo banco"}</h2>
-          <form onSubmit={onSubmit} className="flex flex-col gap-4">
+          <form onSubmit={onSubmit} className="grid grid-cols-1 items-end gap-4 sm:grid-cols-2 lg:grid-cols-3">
             <label className={etiqueta}>
               Nombre
-              <input value={nombre} onChange={(e) => setNombre(e.target.value)} required maxLength={40} placeholder="Ej. Banco Industrial" className={input} />
+              <input autoFocus value={nombre} onChange={(e) => setNombre(e.target.value)} required maxLength={40} placeholder="Ej. Banco Industrial" className={input} />
             </label>
             <label className={etiqueta}>
               Número de cuenta
@@ -194,126 +234,93 @@ export function BancosPanel() {
                 <CampoDinero value={saldoInicial} onChange={setSaldoInicial} placeholder="0.00" className={input} />
               </label>
             )}
-            <div className="flex gap-3">
-              <button
-                type="submit"
-                disabled={guardando}
-                className="flex-1 rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50"
-              >
+            <div className="flex justify-end gap-3 sm:col-span-full">
+              <button type="button" onClick={limpiar} className="rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-700 hover:bg-stone-100">
+                Cancelar
+              </button>
+              <button type="submit" disabled={guardando} className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50">
                 {guardando ? "Guardando…" : editando ? "Guardar cambios" : "Agregar banco"}
               </button>
-              {editando && (
-                <button type="button" onClick={limpiar} className="rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-700 hover:bg-stone-100">
-                  Cancelar
-                </button>
-              )}
             </div>
           </form>
         </section>
       )}
 
-      <section className="flex min-w-0 flex-col gap-3">
-        {exito && (
-          <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{exito}</p>
-        )}
-        {error && (
-          <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>
-        )}
+      {cargando ? (
+        <p className="rounded-xl border border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">Cargando…</p>
+      ) : bancos.length === 0 ? (
+        <p className="rounded-xl border border-stone-200 bg-white px-4 py-8 text-center text-sm text-stone-500">Aún no hay bancos registrados.</p>
+      ) : (
+        <ul className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          {bancos.map((b) => {
+            const elegido = conHistorial?.id === b.id;
+            return (
+              <li key={b.id} className={`flex flex-col gap-4 rounded-xl border bg-white p-5 shadow-sm ${elegido && bancos.length > 1 ? "border-stone-800 ring-1 ring-stone-800" : "border-stone-200"} ${b.activo ? "" : "opacity-70"}`}>
+                <div className="flex items-start gap-3">
+                  <span aria-hidden className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-800">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.7} strokeLinecap="round" strokeLinejoin="round" className="size-5">
+                      <path d="M3 10h18M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18M12 3l9 5H3l9-5Z" />
+                    </svg>
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <h2 className="truncate font-semibold">{b.nombre}</h2>
+                    <p className={`truncate text-xs text-stone-500 ${b.cuenta ? "font-mono" : ""}`}>{b.cuenta || "Sin cuenta"}</p>
+                  </div>
+                  {!b.activo && <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-600">Desactivado</span>}
+                </div>
 
-        <div className="flex justify-end">
-          <ExportarBoton cantidad={bancos.length} reporte={() => reporteBancos(bancos)} />
-        </div>
-        <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
-              <tr>
-                <th className="px-4 py-3">Banco y cuenta</th>
-                <th className="px-4 py-3 text-right">Saldo</th>
-                <th className="px-4 py-3">Estado</th>
-                <th className="px-4 py-3" />
-              </tr>
-            </thead>
-            <tbody>
-              {cargando ? (
-                <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-stone-500">Cargando…</td>
-                </tr>
-              ) : bancos.length === 0 ? (
-                <tr>
-                  <td colSpan={4} className="px-4 py-6 text-center text-stone-500">Aún no hay bancos registrados.</td>
-                </tr>
-              ) : (
-                bancos.map((b) => (
-                  <tr key={b.id} className={`border-b border-stone-100 last:border-0 ${b.activo ? "" : "text-stone-400"} ${editando?.id === b.id ? "bg-amber-50" : ""}`}>
-                    <td className="px-4 py-3">
-                      <div className="font-medium">{b.nombre}</div>
-                      <div className={`text-xs whitespace-nowrap text-stone-500 ${b.cuenta ? "font-mono" : ""}`}>{b.cuenta || "Sin cuenta"}</div>
-                    </td>
-                    <td className={`px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums ${b.saldo !== null && b.saldo < 0 ? "text-red-700" : ""}`}>
-                      {b.saldo !== null && <div>{formatoQuetzales(b.saldo)}</div>}
-                      {puedeGestionar && b.activo ? (
-                        <button
-                          type="button"
-                          onClick={() => setPoniendoSaldo(b)}
-                          className={b.saldo === null ? "rounded-md bg-amber-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-amber-700" : "text-xs font-normal text-stone-500 underline hover:text-stone-800"}
-                        >
-                          {b.saldo === null ? "Poner el saldo" : "Corregir el saldo"}
-                        </button>
-                      ) : (
-                        b.saldo === null && <span className="font-normal text-stone-400">Sin anotar</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3">
-                      {b.activo ? (
-                        <span className="rounded-full bg-green-100 px-2 py-0.5 text-xs font-medium text-green-800">Activo</span>
-                      ) : (
-                        <span className="rounded-full bg-stone-200 px-2 py-0.5 text-xs font-medium text-stone-600">Desactivado</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right">
-                      <div className="flex flex-wrap justify-end gap-x-3 gap-y-1 whitespace-nowrap">
-                        <button onClick={() => setAbierto(b.id)} className="text-xs font-medium text-amber-700 hover:underline">
-                          Ver historial
-                        </button>
-                        {puedeGestionar && (
-                          <>
-                            <button onClick={() => empezarEdicion(b)} className="text-xs font-medium text-stone-800 hover:underline">
-                              Editar
-                            </button>
-                            <button onClick={() => alternarActivo(b)} className="text-xs text-stone-500 hover:underline">
-                              {b.activo ? "Desactivar" : "Activar"}
-                            </button>
-                            {puedeEliminar && (
-                              <button onClick={() => eliminar(b)} className="text-xs text-red-600 hover:underline">
-                                Eliminar
-                              </button>
-                            )}
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))
-              )}
-            </tbody>
-            {conSaldo.length > 1 && (
-              <tfoot className="border-t border-stone-200 bg-stone-50 font-medium">
-                <tr>
-                  <td className="px-4 py-3">Total en bancos</td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap tabular-nums">{formatoQuetzales(totalSaldos)}</td>
-                  <td colSpan={2} />
-                </tr>
-              </tfoot>
-            )}
-          </table>
-        </div>
-      </section>
+                <div>
+                  <p className="text-xs text-stone-500">Saldo</p>
+                  {b.saldo !== null ? (
+                    <p className={`text-2xl font-semibold tabular-nums ${b.saldo < 0 ? "text-red-700" : ""}`}>{formatoQuetzales(b.saldo)}</p>
+                  ) : (
+                    <p className="text-2xl font-semibold text-stone-400">Sin anotar</p>
+                  )}
+                </div>
 
-      {conHistorial && (
-        <div className="min-w-0 lg:col-span-2">
-          <BancoHistorial key={`${conHistorial.id}-${version}`} banco={conHistorial} puedeRegistrar={puedeGestionar} puedeAnular={puedeEliminar} onCambio={cargar} onCerrar={() => setAbierto(null)} />
-        </div>
+                <div className="mt-auto flex flex-wrap gap-2">
+                  {puedeGestionar && b.activo && (
+                    <button
+                      type="button"
+                      onClick={() => setPoniendoSaldo(b)}
+                      className={`rounded-md px-3 py-1.5 text-sm ${b.saldo === null ? "bg-amber-600 font-medium text-white hover:bg-amber-700" : "border border-stone-300 text-stone-700 hover:bg-stone-100"}`}
+                    >
+                      {b.saldo === null ? "Poner el saldo" : "Corregir el saldo"}
+                    </button>
+                  )}
+                  {bancos.length > 1 && (
+                    <button type="button" onClick={() => verHistorial(b)} aria-pressed={elegido} className="rounded-md border border-stone-300 px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-100">
+                      Ver historial
+                    </button>
+                  )}
+                </div>
+
+                {puedeGestionar && (
+                  <div className="flex gap-4 border-t border-stone-100 pt-3 text-xs">
+                    <button type="button" onClick={() => empezarEdicion(b)} className="font-medium text-stone-700 hover:underline">
+                      Editar
+                    </button>
+                    <button type="button" onClick={() => alternarActivo(b)} className="text-stone-600 hover:underline">
+                      {b.activo ? "Desactivar" : "Activar"}
+                    </button>
+                    {puedeEliminar && (
+                      <button type="button" onClick={() => eliminar(b)} className="ml-auto text-red-600 hover:underline">
+                        Eliminar
+                      </button>
+                    )}
+                  </div>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
+
+      <div ref={historial} className="scroll-mt-20">
+        {conHistorial && (
+          <BancoHistorial key={`${conHistorial.id}-${version}`} banco={conHistorial} puedeRegistrar={puedeGestionar} puedeAnular={puedeEliminar} onCambio={cargar} />
+        )}
+      </div>
     </div>
   );
 }

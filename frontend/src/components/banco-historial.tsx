@@ -13,33 +13,39 @@ const etiqueta = "flex flex-col gap-1 text-xs font-medium text-stone-600";
 const conSigno = (v: number) => `${v > 0 ? "+" : ""}${formatoQuetzales(v)}`;
 const esManual = (m: MovimientoBanco) => m.tipo === "saldo" || m.tipo === "deposito" || m.tipo === "retiro";
 
+/** Flecha verde si entró dinero, roja si salió; un signo igual cuando se anotó el saldo. */
+function IconoMovimiento({ m }: { m: MovimientoBanco }) {
+  const entra = m.tipo === "deposito" || m.tipo === "cobro";
+  const color = m.anulado || m.tipo === "saldo" ? "bg-stone-100 text-stone-500" : entra ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700";
+  return (
+    <span aria-hidden className={`flex size-8 shrink-0 items-center justify-center rounded-full ${color}`}>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="size-4">
+        <path d={m.tipo === "saldo" ? "M6 9h12M6 15h12" : entra ? "M12 5v14M6 13l6 6 6-6" : "M12 19V5M6 11l6-6 6 6"} />
+      </svg>
+    </span>
+  );
+}
+
 /** Historial de cambios del saldo de una cuenta, con lo que la hizo subir o bajar. */
 export function BancoHistorial({
   banco,
   puedeRegistrar,
   puedeAnular,
   onCambio,
-  onCerrar,
 }: {
   banco: Banco;
   puedeRegistrar: boolean;
   puedeAnular: boolean;
   /** Se anotó o anuló algo: hay que volver a leer los saldos. */
   onCambio: () => void;
-  onCerrar: () => void;
 }) {
   const [desde, setDesde] = useState(() => `${hoyLocal().slice(0, 7)}-01`);
   const [hasta, setHasta] = useState("");
   const [datos, setDatos] = useState<HistorialBanco | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [version, setVersion] = useState(0);
-  const [dialogo, setDialogo] = useState<"saldo" | "movimiento" | null>(null);
+  const [dialogo, setDialogo] = useState<"movimiento" | null>(null);
   const [anulando, setAnulando] = useState<MovimientoBanco | null>(null);
-  const seccion = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    seccion.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, []);
 
   useEffect(() => {
     let activo = true;
@@ -68,138 +74,161 @@ export function BancoHistorial({
   const saldo = datos ? datos.banco.saldo : banco.saldo;
   const filas = datos ? [...datos.movimientos].reverse() : [];
 
+  const vigentes = filas.filter((m) => !m.anulado && m.tipo !== "saldo" && m.saldo !== null && m.cambio !== null);
+  const sumarCambios = (signo: 1 | -1) => vigentes.reduce((c, m) => c + (m.cambio! * signo > 0 ? Math.round(m.cambio! * 100) : 0), 0) / 100;
+  const cifras = [
+    { titulo: "Entró", valor: formatoQuetzales(sumarCambios(1)), color: "border-l-green-600", texto: "text-green-700" },
+    { titulo: "Salió", valor: formatoQuetzales(Math.abs(sumarCambios(-1))), color: "border-l-red-500", texto: "text-red-700" },
+  ];
+
+  const botonAnular = (m: MovimientoBanco) =>
+    puedeAnular &&
+    esManual(m) &&
+    !m.anulado && (
+      <button type="button" onClick={() => setAnulando(m)} className="text-xs text-red-600 hover:underline">
+        Anular
+      </button>
+    );
+  const descripcion = (m: MovimientoBanco) => (
+    <div className="min-w-0">
+      <div className={`font-medium ${m.anulado ? "line-through" : ""}`}>{textoMovimientoBanco(m)}</div>
+      {m.detalle && <div className="text-xs break-words text-stone-500">{m.detalle}</div>}
+      {m.anulado && <div className="text-xs text-red-600">Anulado{m.motivoAnulacion ? `: ${m.motivoAnulacion}` : ""}</div>}
+      <div className="text-xs text-stone-500">
+        {m.usuario ? `${m.usuario} · ` : ""}
+        {formatoFecha(m.creadoEn)}
+      </div>
+    </div>
+  );
+  const cambio = (m: MovimientoBanco) => (
+    <span className={`font-medium whitespace-nowrap tabular-nums ${m.anulado ? "line-through" : !m.cambio ? "text-stone-500" : m.cambio > 0 ? "text-green-700" : "text-red-700"}`}>
+      {m.anulado ? formatoQuetzales(m.monto) : m.cambio === null ? "—" : conSigno(m.cambio)}
+    </span>
+  );
+  const vacio = !datos ? (error ? "No se pudo leer el historial." : "Cargando…") : filas.length === 0 ? "No hay cambios en estas fechas." : null;
+
   return (
-    <section ref={seccion} aria-label={`Historial de ${banco.nombre}`} className="flex scroll-mt-20 flex-col gap-4 rounded-xl border border-stone-200 bg-white p-4 shadow-sm sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h2 className="text-lg font-semibold">{banco.nombre}</h2>
-          <p className="font-mono text-sm text-stone-500">{banco.cuenta}</p>
-        </div>
-        <div className="sm:text-right">
-          <p className="text-xs text-stone-500">Saldo actual</p>
-          <p className={`text-2xl font-semibold tabular-nums ${saldo !== null && saldo < 0 ? "text-red-700" : ""}`}>{saldo === null ? "Sin anotar" : formatoQuetzales(saldo)}</p>
-        </div>
+    <section aria-label={`Historial de ${banco.nombre}`} className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">
+          Historial de {banco.nombre} <span className="ml-1 font-mono text-sm font-normal text-stone-500">{banco.cuenta}</span>
+        </h2>
+        {puedeRegistrar && banco.activo && saldo !== null && (
+          <button type="button" onClick={() => setDialogo("movimiento")} className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700">
+            + Depósito o retiro
+          </button>
+        )}
       </div>
 
       {saldo === null && (
-        <p className="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
           {puedeRegistrar
             ? "Anota cuánto hay hoy en la cuenta con el botón «Poner el saldo». Desde ahí se lleva solo con los pagos de pedidos, los cobros y lo que registres."
             : "Todavía no se ha anotado cuánto hay en esta cuenta."}
         </p>
       )}
 
-      <div className="flex flex-wrap items-end gap-3">
-        <label className={etiqueta}>
-          Desde
-          <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} className={input} />
-        </label>
-        <label className={etiqueta}>
-          Hasta
-          <input type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} className={input} />
-        </label>
-        {(desde || hasta) && (
-          <button
-            type="button"
-            onClick={() => {
-              setDesde("");
-              setHasta("");
-            }}
-            className="py-2 text-xs text-stone-500 underline hover:text-stone-800"
-          >
-            Ver todo
-          </button>
-        )}
-        <div className="flex flex-wrap gap-2 sm:ml-auto">
-          {puedeRegistrar && banco.activo && (
-            <>
-              <button type="button" onClick={() => setDialogo("movimiento")} disabled={saldo === null} className="rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700 disabled:opacity-50">
-                Depósito o retiro
-              </button>
-              <button
-                type="button"
-                onClick={() => setDialogo("saldo")}
-                className={saldo === null ? "rounded-md bg-stone-800 px-4 py-2 text-sm font-medium text-white hover:bg-stone-700" : "rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-700 hover:bg-stone-100"}
-              >
-                {saldo === null ? "Poner el saldo" : "Corregir el saldo"}
-              </button>
-            </>
+      <dl className="grid grid-cols-2 gap-3">
+        {cifras.map((c) => (
+          <div key={c.titulo} className={`rounded-xl border border-l-4 border-stone-200 bg-white px-4 py-3 shadow-sm ${c.color}`}>
+            <dt className="text-xs text-stone-500">{c.titulo}{desde || hasta ? " en estas fechas" : ""}</dt>
+            <dd className={`mt-0.5 text-lg font-semibold tabular-nums sm:text-xl ${c.texto}`}>{c.valor}</dd>
+          </div>
+        ))}
+      </dl>
+
+      <div className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-end gap-3 border-b border-stone-200 p-4">
+          <label className={`${etiqueta} max-sm:w-[calc(50%-0.375rem)]`}>
+            Desde
+            <input type="date" value={desde} max={hasta || undefined} onChange={(e) => setDesde(e.target.value)} className={input} />
+          </label>
+          <label className={`${etiqueta} max-sm:w-[calc(50%-0.375rem)]`}>
+            Hasta
+            <input type="date" value={hasta} min={desde || undefined} onChange={(e) => setHasta(e.target.value)} className={input} />
+          </label>
+          {(desde || hasta) && (
+            <button
+              type="button"
+              onClick={() => {
+                setDesde("");
+                setHasta("");
+              }}
+              className="py-2 text-sm text-stone-600 underline hover:text-stone-900"
+            >
+              Ver todo
+            </button>
           )}
-          <ExportarBoton
-            cantidad={filas.length}
-            reporte={() => reporteHistorialBanco(datos!, [desde && `Desde: ${formatoDia(desde)}`, hasta && `Hasta: ${formatoDia(hasta)}`].filter(Boolean) as string[])}
-          />
-          <button type="button" onClick={onCerrar} className="rounded-md border border-stone-300 px-4 py-2 text-sm text-stone-700 hover:bg-stone-100">
-            Cerrar
-          </button>
+          <div className="ml-auto">
+            <ExportarBoton
+              cantidad={filas.length}
+              reporte={() => reporteHistorialBanco(datos!, [desde && `Desde: ${formatoDia(desde)}`, hasta && `Hasta: ${formatoDia(hasta)}`].filter(Boolean) as string[])}
+            />
+          </div>
         </div>
-      </div>
 
-      {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="border-b border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-      <div className="overflow-x-auto rounded-lg border border-stone-200">
-        <table className="w-full min-w-[40rem] text-left text-sm">
-          <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
-            <tr>
-              <th className="px-4 py-3">Fecha</th>
-              <th className="px-4 py-3">Movimiento</th>
-              <th className="px-4 py-3 text-right">Cambio</th>
-              <th className="px-4 py-3 text-right">Saldo</th>
-              {puedeAnular && <th className="px-4 py-3" />}
-            </tr>
-          </thead>
-          <tbody>
-            {!datos ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-stone-500">{error ? "No se pudo leer el historial." : "Cargando…"}</td>
-              </tr>
-            ) : filas.length === 0 ? (
-              <tr>
-                <td colSpan={5} className="px-4 py-6 text-center text-stone-500">No hay cambios en estas fechas.</td>
-              </tr>
-            ) : (
-              filas.map((m) => (
-                <tr key={m.id} className={`border-b border-stone-100 last:border-0 ${m.anulado ? "text-stone-400" : ""}`}>
-                  <td className="px-4 py-3 align-top whitespace-nowrap">{formatoDia(m.fecha)}</td>
-                  <td className="px-4 py-3">
-                    <div className={`font-medium ${m.anulado ? "line-through" : ""}`}>{textoMovimientoBanco(m)}</div>
-                    {m.detalle && <div className="text-xs text-stone-500">{m.detalle}</div>}
-                    {m.anulado && <div className="text-xs text-red-600">Anulado{m.motivoAnulacion ? `: ${m.motivoAnulacion}` : ""}</div>}
-                    <div className="text-xs text-stone-400">
-                      {m.usuario ? `${m.usuario} · ` : ""}
-                      {formatoFecha(m.creadoEn)}
-                    </div>
-                  </td>
-                  <td className={`px-4 py-3 text-right align-top whitespace-nowrap tabular-nums ${m.anulado ? "line-through" : m.cambio === null || m.cambio === 0 ? "text-stone-500" : m.cambio > 0 ? "text-green-700" : "text-red-700"}`}>
-                    {m.anulado ? formatoQuetzales(m.monto) : m.cambio === null ? "—" : conSigno(m.cambio)}
-                  </td>
-                  <td className={`px-4 py-3 text-right align-top font-medium whitespace-nowrap tabular-nums ${m.saldo !== null && m.saldo < 0 && !m.anulado ? "text-red-700" : ""}`}>
-                    {m.saldo === null ? "—" : formatoQuetzales(m.saldo)}
-                  </td>
-                  {puedeAnular && (
-                    <td className="px-4 py-3 text-right align-top">
-                      {esManual(m) && !m.anulado && (
-                        <button type="button" onClick={() => setAnulando(m)} className="text-xs text-red-600 hover:underline">
-                          Anular
-                        </button>
-                      )}
-                    </td>
-                  )}
+        {vacio ? (
+          <p className="px-4 py-8 text-center text-sm text-stone-500">{vacio}</p>
+        ) : (
+          <>
+            <table className="hidden w-full text-left text-sm md:table">
+              <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
+                <tr>
+                  <th className="px-4 py-3">Movimiento</th>
+                  <th className="px-4 py-3">Fecha</th>
+                  <th className="px-4 py-3 text-right">Cambio</th>
+                  <th className="px-4 py-3 text-right">Saldo</th>
+                  {puedeAnular && <th className="w-20 px-4 py-3"><span className="sr-only">Acciones</span></th>}
                 </tr>
-              ))
-            )}
-            {datos && datos.saldoAnterior !== null && (
-              <tr className="border-t border-stone-200 bg-stone-50 text-stone-600">
-                <td colSpan={3} className="px-4 py-3">Saldo anterior al {formatoDia(desde)}</td>
-                <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">{formatoQuetzales(datos.saldoAnterior)}</td>
-                {puedeAnular && <td />}
-              </tr>
-            )}
-          </tbody>
-        </table>
+              </thead>
+              <tbody>
+                {filas.map((m) => (
+                  <tr key={m.id} className={`border-b border-stone-100 last:border-0 ${m.anulado ? "text-stone-400" : "hover:bg-stone-50"}`}>
+                    <td className="px-4 py-3">
+                      <div className="flex items-center gap-3">
+                        <IconoMovimiento m={m} />
+                        {descripcion(m)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 whitespace-nowrap">{formatoDia(m.fecha)}</td>
+                    <td className="px-4 py-3 text-right">{cambio(m)}</td>
+                    <td className={`px-4 py-3 text-right font-semibold whitespace-nowrap tabular-nums ${m.saldo !== null && m.saldo < 0 && !m.anulado ? "text-red-700" : ""}`}>
+                      {m.saldo === null ? "—" : formatoQuetzales(m.saldo)}
+                    </td>
+                    {puedeAnular && <td className="px-4 py-3 text-right">{botonAnular(m)}</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <ul className="divide-y divide-stone-100 text-sm md:hidden">
+              {filas.map((m) => (
+                <li key={m.id} className={`flex gap-3 px-4 py-3 ${m.anulado ? "text-stone-400" : ""}`}>
+                  <IconoMovimiento m={m} />
+                  <div className="min-w-0 flex-1">
+                    {descripcion(m)}
+                    <div className="mt-1">{botonAnular(m)}</div>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <div>{cambio(m)}</div>
+                    <div className="text-xs whitespace-nowrap text-stone-500 tabular-nums">{m.saldo === null ? "—" : formatoQuetzales(m.saldo)}</div>
+                    <div className="text-xs whitespace-nowrap text-stone-500">{formatoDia(m.fecha)}</div>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+        {datos && datos.saldoAnterior !== null && (
+          <p className="flex justify-between gap-3 border-t border-stone-200 bg-stone-50 px-4 py-3 text-sm text-stone-600">
+            <span>Saldo anterior al {formatoDia(desde)}</span>
+            <span className="font-semibold whitespace-nowrap tabular-nums">{formatoQuetzales(datos.saldoAnterior)}</span>
+          </p>
+        )}
       </div>
 
-      {dialogo && <MovimientoDialogo banco={banco} saldo={saldo} esSaldo={dialogo === "saldo"} onCerrar={() => setDialogo(null)} onGuardado={guardado} />}
+      {dialogo && <MovimientoDialogo banco={banco} saldo={saldo} esSaldo={false} onCerrar={() => setDialogo(null)} onGuardado={guardado} />}
       {anulando && <AnularDialogo banco={banco} movimiento={anulando} onCerrar={() => setAnulando(null)} onAnulado={guardado} />}
     </section>
   );

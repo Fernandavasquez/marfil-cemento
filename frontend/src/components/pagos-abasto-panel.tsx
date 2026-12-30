@@ -57,10 +57,10 @@ export function PagosAbastoPanel() {
     return { n: g.length, total: sumar(g.map((x) => x.total)) };
   };
   const tarjetas = [
-    { titulo: "Por pagar", ...grupo((d) => d !== null), color: "" },
-    { titulo: "Vencido", ...grupo((d) => d !== null && d < 0), color: "text-red-700" },
-    { titulo: `Vence en ${DIAS_AVISO} días o menos`, ...grupo((d) => d !== null && d >= 0 && d <= DIAS_AVISO), color: "text-amber-700" },
-    { titulo: "Sin factura todavía", ...grupo((d) => d === null), color: "text-stone-500" },
+    { titulo: "Por pagar", ...grupo((d) => d !== null), color: "", borde: "border-l-stone-700" },
+    { titulo: "Vencido", ...grupo((d) => d !== null && d < 0), color: "text-red-700", borde: "border-l-red-500" },
+    { titulo: `Vence en ${DIAS_AVISO} días o menos`, ...grupo((d) => d !== null && d >= 0 && d <= DIAS_AVISO), color: "text-amber-700", borde: "border-l-amber-500" },
+    { titulo: "Sin factura todavía", ...grupo((d) => d === null), color: "text-stone-700", borde: "border-l-sky-500" },
   ];
 
   const q = busqueda.trim().toLowerCase();
@@ -74,13 +74,84 @@ export function PagosAbastoPanel() {
     void cargar();
   }
 
+  const vacio = !notas
+    ? error
+      ? "No se pudieron leer los pedidos."
+      : "Cargando…"
+    : filas.length === 0
+      ? q
+        ? "Nada coincide con lo escrito."
+        : vista === "pendientes"
+          ? "No hay abasto por pagar."
+          : "Aún no hay pagos registrados."
+      : null;
+
+  /** Cuánto falta para el vencimiento, con una barra que se va llenando con los días usados. */
+  const plazo = (n: NotaEntrada) => {
+    const d = dias(n);
+    if (d === null) return <span className="text-stone-500">Falta la factura</span>;
+    const usado = d <= 0 || n.diasGracia === 0 ? 100 : Math.min(100, Math.max(0, ((n.diasGracia - d) / n.diasGracia) * 100));
+    return (
+      <div className="w-full min-w-36">
+        <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${colorRestantes(d)}`}>{d > 0 ? `Faltan ${textoRestantes(d)}`.replace("Faltan 1 ", "Falta 1 ") : textoRestantes(d)}</span>
+        <div aria-hidden className="mt-2 h-1.5 overflow-hidden rounded-full bg-stone-100">
+          <div className={`h-full rounded-full ${d < 0 ? "bg-red-500" : d <= DIAS_AVISO ? "bg-amber-500" : "bg-green-600"}`} style={{ width: `${usado}%` }} />
+        </div>
+        <div className="mt-1.5 text-xs text-stone-500">
+          {d < 0 ? "Venció" : "Vence"} el {formatoDia(vencimientoAbasto(n)!)} · {n.diasGracia} días
+          {puedePagar && (
+            <button type="button" onClick={() => setAccion({ tipo: "dias", nota: n })} aria-label={`Cambiar los días de gracia del pedido ${n.numeroPedido}`} className="ml-2 underline hover:text-stone-800">
+              Cambiar
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  };
+  const pago = (n: NotaEntrada) => (
+    <div>
+      <div className="font-medium">{n.pagoFecha && formatoDia(n.pagoFecha)} · {n.pagoBanco?.nombre}</div>
+      {n.pagoInteres ? <div className="text-xs text-red-700">Interés {formatoQuetzales(n.pagoInteres)}</div> : null}
+      <div className="text-xs text-stone-500">{[n.pagoReferencia && `N.º ${n.pagoReferencia}`, n.pagadoPor?.nombre].filter(Boolean).join(" · ")}</div>
+    </div>
+  );
+  const boton = (n: NotaEntrada) =>
+    n.pagadoEn ? (
+      puedeQuitar && (
+        <button type="button" onClick={() => setAccion({ tipo: "quitar", nota: n })} className="text-xs text-red-600 hover:underline">
+          Quitar pago
+        </button>
+      )
+    ) : !puedePagar ? null : n.facturadoEn ? (
+      <button type="button" onClick={() => setAccion({ tipo: "pagar", nota: n })} className="rounded-md bg-stone-800 px-3 py-2 text-sm font-medium whitespace-nowrap text-white hover:bg-stone-700">
+        Registrar pago
+      </button>
+    ) : n.estado === "liberado" ? (
+      <button type="button" onClick={() => setAccion({ tipo: "facturar", nota: n })} className="rounded-md border border-stone-300 px-3 py-2 text-sm whitespace-nowrap text-stone-700 hover:bg-stone-100">
+        Anotar factura
+      </button>
+    ) : (
+      <span className="text-xs text-stone-500">Por recoger</span>
+    );
+  const pedido = (n: NotaEntrada) => (
+    <div className="min-w-0">
+      <div className="font-medium whitespace-pre-line">{textoProductos(n)}</div>
+      <div className="text-xs text-stone-500">
+        Pedido <span className="font-mono">{n.numeroPedido}</span> · {formatoDia(n.fechaPedido)}
+      </div>
+      <div className="text-xs break-all text-stone-500">
+        Autorización <span className="font-mono">{n.autorizacion}</span>
+      </div>
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-6">
       <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {tarjetas.map((t) => (
-          <div key={t.titulo} className="rounded-xl border border-stone-200 bg-white p-4 shadow-sm">
+          <div key={t.titulo} className={`rounded-xl border border-l-4 border-stone-200 bg-white px-4 py-3 shadow-sm ${t.borde}`}>
             <dt className="text-xs text-stone-500">{t.titulo}</dt>
-            <dd className={`mt-1 text-lg font-semibold tabular-nums sm:text-xl ${t.n ? t.color : "text-stone-400"}`}>{formatoQuetzales(t.total)}</dd>
+            <dd className={`mt-0.5 text-lg font-semibold tabular-nums sm:text-xl ${t.n ? t.color : "text-stone-400"}`}>{formatoQuetzales(t.total)}</dd>
             <dd className="text-xs text-stone-500">
               {t.n} pedido{t.n === 1 ? "" : "s"}
             </dd>
@@ -91,124 +162,75 @@ export function PagosAbastoPanel() {
       {exito && <p role="status" className="rounded-md border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-800">{exito}</p>}
       {error && <p role="alert" className="rounded-md border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
 
-      <div className="flex flex-wrap items-center gap-3">
-        <div role="group" aria-label="Qué se muestra" className="flex rounded-md border border-stone-300 bg-white p-0.5">
-          {(["pendientes", "pagados"] as const).map((v) => (
-            <button key={v} type="button" aria-pressed={vista === v} onClick={() => setVista(v)} className={`rounded px-3 py-1.5 text-sm ${vista === v ? "bg-stone-800 font-medium text-white" : "text-stone-600 hover:bg-stone-100"}`}>
-              {v === "pendientes" ? `Por pagar (${pendientes.length})` : `Pagados (${pagados.length})`}
-            </button>
-          ))}
+      <div className="overflow-hidden rounded-xl border border-stone-200 bg-white shadow-sm">
+        <div className="flex flex-wrap items-center gap-3 border-b border-stone-200 p-4">
+          <div role="group" aria-label="Qué se muestra" className="flex rounded-md bg-stone-100 p-1">
+            {(["pendientes", "pagados"] as const).map((v) => (
+              <button key={v} type="button" aria-pressed={vista === v} onClick={() => setVista(v)} className={`rounded px-3 py-1.5 text-sm ${vista === v ? "bg-white font-medium text-stone-900 shadow-sm" : "text-stone-600 hover:text-stone-900"}`}>
+                {v === "pendientes" ? `Por pagar (${pendientes.length})` : `Pagados (${pagados.length})`}
+              </button>
+            ))}
+          </div>
+          <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar" placeholder="Pedido, autorización o factura" className={`${input} sm:max-w-72`} />
+          <div className="ml-auto">
+            <ExportarBoton cantidad={filas.length} reporte={() => reporteAbasto(filas, hoy, [vista === "pendientes" ? "Por pagar" : "Pagados", ...(q ? [`Búsqueda: ${busqueda.trim()}`] : [])])} />
+          </div>
         </div>
-        <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar" placeholder="Pedido, autorización o factura" className={`${input} sm:max-w-72`} />
-        <div className="sm:ml-auto">
-          <ExportarBoton cantidad={filas.length} reporte={() => reporteAbasto(filas, hoy, [vista === "pendientes" ? "Por pagar" : "Pagados", ...(q ? [`Búsqueda: ${busqueda.trim()}`] : [])])} />
-        </div>
-      </div>
 
-      <div className="overflow-x-auto rounded-xl border border-stone-200 bg-white shadow-sm">
-        <table className="w-full min-w-[52rem] text-left text-sm">
-          <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
-            <tr>
-              <th className="px-4 py-3">Autorización</th>
-              <th className="px-4 py-3">Pedido</th>
-              <th className="px-4 py-3">Factura</th>
-              <th className="px-4 py-3 text-right">Monto</th>
-              <th className="px-4 py-3">Vencimiento</th>
-              <th className="px-4 py-3">{vista === "pendientes" ? "Días restantes" : "Pago"}</th>
-              <th className="px-4 py-3" />
-            </tr>
-          </thead>
-          <tbody>
-            {!notas ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-stone-500">{error ? "No se pudieron leer los pedidos." : "Cargando…"}</td>
-              </tr>
-            ) : filas.length === 0 ? (
-              <tr>
-                <td colSpan={7} className="px-4 py-6 text-center text-stone-500">
-                  {q ? "Nada coincide con lo escrito." : vista === "pendientes" ? "No hay abasto por pagar." : "Aún no hay pagos registrados."}
-                </td>
-              </tr>
-            ) : (
-              filas.map((n) => {
-                const d = dias(n);
-                const vence = vencimientoAbasto(n);
-                return (
-                  <tr key={n.id} className="border-b border-stone-100 align-top last:border-0">
-                    <td className="px-4 py-3">
-                      <div className="font-mono text-xs font-medium break-all">{n.autorizacion}</div>
-                      <div className="text-xs text-stone-500">{formatoDia(n.fechaPedido)}</div>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-mono">{n.numeroPedido}</div>
-                      <div className="text-xs whitespace-pre-line text-stone-500">{textoProductos(n)}</div>
-                    </td>
-                    <td className="px-4 py-3">
+        {vacio ? (
+          <p className="px-4 py-8 text-center text-sm text-stone-500">{vacio}</p>
+        ) : (
+          <>
+            <table className="hidden w-full text-left text-sm lg:table">
+              <thead className="border-b border-stone-200 bg-stone-50 text-stone-600">
+                <tr>
+                  <th className="px-4 py-3">Pedido</th>
+                  <th className="px-4 py-3">Factura</th>
+                  <th className="px-4 py-3 text-right">Monto</th>
+                  <th className="px-4 py-3">{vista === "pendientes" ? "Vencimiento" : "Pago"}</th>
+                  <th className="px-4 py-3"><span className="sr-only">Acciones</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filas.map((n) => (
+                  <tr key={n.id} className="border-b border-stone-100 last:border-0 hover:bg-stone-50">
+                    <td className="px-4 py-4">{pedido(n)}</td>
+                    <td className="px-4 py-4">
                       {n.facturaFecha ? (
                         <>
                           <div className="font-mono break-all">{n.facturaNumero}</div>
                           <div className="text-xs text-stone-500">{formatoDia(n.facturaFecha)}</div>
                         </>
                       ) : (
-                        <span className="text-stone-500">Falta la factura</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right font-medium whitespace-nowrap tabular-nums">{formatoQuetzales(n.total)}</td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      {vence ? (
-                        <>
-                          <div>{formatoDia(vence)}</div>
-                          <div className="text-xs text-stone-500">
-                            {n.diasGracia} días de gracia
-                            {puedePagar && !n.pagadoEn && (
-                              <button type="button" onClick={() => setAccion({ tipo: "dias", nota: n })} className="ml-2 underline hover:text-stone-800">
-                                Cambiar
-                              </button>
-                            )}
-                          </div>
-                        </>
-                      ) : (
                         "—"
                       )}
                     </td>
-                    <td className="px-4 py-3">
-                      {n.pagadoEn && n.pagoFecha ? (
-                        <>
-                          <div className="whitespace-nowrap">{formatoDia(n.pagoFecha)} · {n.pagoBanco?.nombre}</div>
-                          {n.pagoInteres ? <div className="text-xs text-red-700">Interés {formatoQuetzales(n.pagoInteres)}</div> : null}
-                          <div className="text-xs text-stone-500">{[n.pagoReferencia && `N.º ${n.pagoReferencia}`, n.pagadoPor?.nombre].filter(Boolean).join(" · ")}</div>
-                        </>
-                      ) : d === null ? (
-                        "—"
-                      ) : (
-                        <span className={`rounded-full px-2 py-0.5 text-xs font-medium whitespace-nowrap ${colorRestantes(d)}`}>{textoRestantes(d)}</span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 text-right whitespace-nowrap">
-                      {n.pagadoEn ? (
-                        puedeQuitar && (
-                          <button type="button" onClick={() => setAccion({ tipo: "quitar", nota: n })} className="text-xs text-red-600 hover:underline">
-                            Quitar pago
-                          </button>
-                        )
-                      ) : !puedePagar ? null : n.facturadoEn ? (
-                        <button type="button" onClick={() => setAccion({ tipo: "pagar", nota: n })} className="rounded-md bg-green-700 px-3 py-1.5 text-xs font-medium text-white hover:bg-green-800">
-                          Registrar pago
-                        </button>
-                      ) : n.estado === "liberado" ? (
-                        <button type="button" onClick={() => setAccion({ tipo: "facturar", nota: n })} className="rounded-md border border-stone-300 px-3 py-1.5 text-xs text-stone-700 hover:bg-stone-100">
-                          Anotar factura
-                        </button>
-                      ) : (
-                        <span className="text-xs text-stone-400">Por recoger</span>
-                      )}
-                    </td>
+                    <td className="px-4 py-4 text-right text-base font-semibold whitespace-nowrap tabular-nums">{formatoQuetzales(n.total)}</td>
+                    <td className="px-4 py-4">{n.pagadoEn ? pago(n) : plazo(n)}</td>
+                    <td className="px-4 py-4 text-right">{boton(n)}</td>
                   </tr>
-                );
-              })
-            )}
-          </tbody>
-        </table>
+                ))}
+              </tbody>
+            </table>
+            <ul className="divide-y divide-stone-200 text-sm lg:hidden">
+              {filas.map((n) => (
+                <li key={n.id} className="flex flex-col gap-3 p-4">
+                  <div className="flex items-start justify-between gap-3">
+                    {pedido(n)}
+                    <div className="shrink-0 text-base font-semibold whitespace-nowrap tabular-nums">{formatoQuetzales(n.total)}</div>
+                  </div>
+                  {n.facturaFecha && (
+                    <div className="text-xs text-stone-500">
+                      Factura <span className="font-mono break-all">{n.facturaNumero}</span> · {formatoDia(n.facturaFecha)}
+                    </div>
+                  )}
+                  {n.pagadoEn ? pago(n) : plazo(n)}
+                  <div className="flex justify-end empty:hidden">{boton(n)}</div>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
       </div>
 
       {accion?.tipo === "pagar" && <PagarDialogo nota={accion.nota} onCerrar={() => setAccion(null)} onGuardado={() => listo(`Pago del pedido ${accion.nota.numeroPedido} registrado.`)} />}
